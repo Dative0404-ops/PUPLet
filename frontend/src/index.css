@@ -1,0 +1,258 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Self-hosted fonts — no CDN, no layout shift, no third-party request.
+   Inter is variable (weight axis only); Poppins is static, so we pull the
+   latin subset of just the four weights the type scale actually uses. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource/poppins/latin-400.css";
+@import "@fontsource/poppins/latin-500.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource/poppins/latin-700.css";
+
+/* Non-color Tailwind structure (content globs, breakpoints, font stacks,
+   dark-mode strategy). Colors never appear there. */
+@config "../tailwind.config.ts";
+
+/*
+ * ============================================================================
+ * TOKEN → UTILITY MAPPING
+ * ============================================================================
+ * Every `bg-*`, `text-*`, `border-*`, `ring-*` utility used anywhere in the app
+ * resolves back to a variable declared in `src/styles/tokens.css`. That file is
+ * the SINGLE SOURCE OF TRUTH for literal color; this block contains no color
+ * of its own.
+ *
+ * `inline` makes each utility emit `var(--token)` directly instead of minting a
+ * second, duplicated CSS variable, so overriding a token in `.dark` instantly
+ * repaints every utility that uses it.
+ *
+ * Reminder: `bg-primary` / `text-primary-foreground` are a fill pair.
+ * For readable brand-colored TEXT use `text-primary-text`.
+ * ============================================================================
+ */
+@theme inline {
+  /* --- Brand ramps ------------------------------------------------------- */
+  --color-maroon-50: var(--maroon-50);
+  --color-maroon-100: var(--maroon-100);
+  --color-maroon-200: var(--maroon-200);
+  --color-maroon-300: var(--maroon-300);
+  --color-maroon-400: var(--maroon-400);
+  --color-maroon-500: var(--maroon-500);
+  --color-maroon-600: var(--maroon-600);
+  --color-maroon-700: var(--maroon-700);
+  --color-maroon-800: var(--maroon-800);
+  --color-maroon-900: var(--maroon-900);
+
+  --color-gold-50: var(--gold-50);
+  --color-gold-100: var(--gold-100);
+  --color-gold-200: var(--gold-200);
+  --color-gold-300: var(--gold-300);
+  --color-gold-400: var(--gold-400);
+  --color-gold-500: var(--gold-500);
+  --color-gold-600: var(--gold-600);
+  --color-gold-700: var(--gold-700);
+  --color-gold-800: var(--gold-800);
+  --color-gold-900: var(--gold-900);
+
+  --color-slate-50: var(--slate-50);
+  --color-slate-100: var(--slate-100);
+  --color-slate-200: var(--slate-200);
+  --color-slate-300: var(--slate-300);
+  --color-slate-400: var(--slate-400);
+  --color-slate-500: var(--slate-500);
+  --color-slate-600: var(--slate-600);
+  --color-slate-700: var(--slate-700);
+  --color-slate-800: var(--slate-800);
+  --color-slate-900: var(--slate-900);
+  --color-slate-950: var(--slate-950);
+
+  /* --- Surfaces ---------------------------------------------------------- */
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-overlay: var(--overlay);
+
+  /* --- Text -------------------------------------------------------------- */
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-inverse-foreground: var(--inverse-foreground);
+
+  /* --- Primary (PUP maroon) --------------------------------------------- */
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-text: var(--primary-text);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-border: var(--primary-soft-border);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+
+  /* --- Accent (PUP gold) ------------------------------------------------- */
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-foreground: var(--brand-accent-foreground);
+  --color-brand-accent-hover: var(--brand-accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-border: var(--accent-soft-border);
+
+  /* --- Neutral / secondary surfaces -------------------------------------- */
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  /* --- Lines & focus ----------------------------------------------------- */
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* --- Semantic (soft fill + strong text) -------------------------------- */
+  --color-success: var(--success);
+  --color-success-border: var(--success-border);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-solid: var(--success-solid);
+  --color-success-solid-foreground: var(--success-solid-foreground);
+
+  --color-warning: var(--warning);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-solid: var(--warning-solid);
+  --color-warning-solid-foreground: var(--warning-solid-foreground);
+
+  --color-danger: var(--danger);
+  --color-danger-border: var(--danger-border);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-foreground: var(--danger-solid-foreground);
+
+  --color-info: var(--info);
+  --color-info-border: var(--info-border);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-solid: var(--info-solid);
+  --color-info-solid-foreground: var(--info-solid-foreground);
+
+  --color-neutral: var(--neutral);
+  --color-neutral-border: var(--neutral-border);
+  --color-neutral-foreground: var(--neutral-foreground);
+
+  /* shadcn/ui contract */
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  /* --- Exam run states --------------------------------------------------- */
+  --color-exam-correct: var(--exam-correct);
+  --color-exam-correct-border: var(--exam-correct-border);
+  --color-exam-correct-foreground: var(--exam-correct-foreground);
+  --color-exam-incorrect: var(--exam-incorrect);
+  --color-exam-incorrect-border: var(--exam-incorrect-border);
+  --color-exam-incorrect-foreground: var(--exam-incorrect-foreground);
+  --color-exam-unanswered: var(--exam-unanswered);
+  --color-exam-unanswered-border: var(--exam-unanswered-border);
+  --color-exam-unanswered-foreground: var(--exam-unanswered-foreground);
+  --color-exam-flagged: var(--exam-flagged);
+  --color-exam-flagged-border: var(--exam-flagged-border);
+  --color-exam-flagged-foreground: var(--exam-flagged-foreground);
+
+  /* --- Question difficulty ----------------------------------------------- */
+  --color-difficulty-easy: var(--difficulty-easy);
+  --color-difficulty-easy-border: var(--difficulty-easy-border);
+  --color-difficulty-easy-foreground: var(--difficulty-easy-foreground);
+  --color-difficulty-medium: var(--difficulty-medium);
+  --color-difficulty-medium-border: var(--difficulty-medium-border);
+  --color-difficulty-medium-foreground: var(--difficulty-medium-foreground);
+  --color-difficulty-hard: var(--difficulty-hard);
+  --color-difficulty-hard-border: var(--difficulty-hard-border);
+  --color-difficulty-hard-foreground: var(--difficulty-hard-foreground);
+
+  /* --- Question review status -------------------------------------------- */
+  --color-status-draft: var(--status-draft);
+  --color-status-draft-border: var(--status-draft-border);
+  --color-status-draft-foreground: var(--status-draft-foreground);
+  --color-status-pending: var(--status-pending);
+  --color-status-pending-border: var(--status-pending-border);
+  --color-status-pending-foreground: var(--status-pending-foreground);
+  --color-status-verified: var(--status-verified);
+  --color-status-verified-border: var(--status-verified-border);
+  --color-status-verified-foreground: var(--status-verified-foreground);
+  --color-status-rejected: var(--status-rejected);
+  --color-status-rejected-border: var(--status-rejected-border);
+  --color-status-rejected-foreground: var(--status-rejected-foreground);
+  --color-status-archived: var(--status-archived);
+  --color-status-archived-border: var(--status-archived-border);
+  --color-status-archived-foreground: var(--status-archived-foreground);
+
+  /* --- Radius ------------------------------------------------------------ */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+
+  /* --- Elevation --------------------------------------------------------- */
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop {
+    border-color: var(--border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+    @apply font-sans;
+  }
+
+  body {
+    margin: 0;
+    font-size: var(--font-size-base);
+    line-height: var(--leading-normal);
+    @apply bg-background text-foreground antialiased;
+  }
+
+  /* Poppins for headings — the academic voice of the product. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  /* Respect users who ask the OS to stop animating things. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

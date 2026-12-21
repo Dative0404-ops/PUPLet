@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>PUP LET Reviewer</title>
+    <script>
+      /* Applies the persisted theme before first paint so the page never
+         flashes the wrong colour scheme. Mirrors THEME_STORAGE_KEY in
+         src/lib/theme.tsx — change both together. */
+      (function () {
+        try {
+          var stored = localStorage.getItem("pup-let.theme");
+          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (stored === "dark" || ((!stored || stored === "system") && prefersDark)) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {
+          /* localStorage unavailable (private mode) — fall back to light. */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

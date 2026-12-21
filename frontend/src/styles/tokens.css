@@ -1,0 +1,448 @@
+/* ==========================================================================
+   PUP LET Reviewer — Design Tokens
+   SINGLE SOURCE OF TRUTH for every literal color value in the app.
+
+   Nothing outside this file may contain a literal color — components must use
+   the Tailwind utilities generated from these variables (see the `@theme inline`
+   block in index.css, wired through tailwind.config.ts).
+
+   NAMING CONVENTION
+   -----------------
+   `--primary` / `--brand-accent` / `--success` / ... are intended as BACKGROUND
+   colors, and pair with a matching `-foreground` for the text drawn on them.
+
+   The matching `-text` token (e.g. `--primary-text`) is the variant that is safe
+   to use as a TEXT or icon color on the page background. They differ because a
+   maroon dark enough to sit behind white text is far too dark to read as text on
+   a dark page. Using `text-primary` where you want readable text is a bug.
+   ========================================================================== */
+
+:root {
+  /* ======================================================================
+     BRAND SCALES
+     ====================================================================== */
+
+  /* Maroon — PUP primary. 700 is the brand anchor (#800000) and equals
+     hsl(0 100% 25.1%). The ramp is hue-locked at 0 deg. */
+  --maroon-50: #fef2f2;
+  --maroon-100: #fde3e3;
+  --maroon-200: #fbc8c8;
+  --maroon-300: #f7a3a3;
+  --maroon-400: #ef7373;
+  --maroon-500: #df4747;
+  --maroon-600: #b81c1c;
+  --maroon-700: #800000;
+  --maroon-800: #5f0000;
+  --maroon-900: #430000;
+
+  /* Gold — PUP secondary / accent. 500 is the brand anchor (#F2B705).
+     Gold is a light hue: it reads well as a fill but never as text on a light
+     surface, hence the `--accent-text` token below. */
+  --gold-50: #fffbeb;
+  --gold-100: #fef3c7;
+  --gold-200: #fde68a;
+  --gold-300: #fbcc55;
+  --gold-400: #f7bc1c;
+  --gold-500: #f2b705;
+  --gold-600: #d19b04;
+  --gold-700: #a67a03;
+  --gold-800: #7c5b02;
+  --gold-900: #523c01;
+
+  /* Slate — neutrals for every surface, border, and body of text. */
+  --slate-50: #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-400: #94a3b8;
+  --slate-500: #64748b;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1e293b;
+  --slate-900: #0f172a;
+  --slate-950: #020617;
+
+  /* ----------------------------------------------------------------------
+     Support hues. Internal: consumed by the semantic tokens below, not
+     exposed as Tailwind utilities.
+     ---------------------------------------------------------------------- */
+
+  /* Green — success */
+  --green-50: #f0fdf4;
+  --green-100: #dcfce7;
+  --green-200: #bbf7d0;
+  --green-300: #86efac;
+  --green-400: #4ade80;
+  --green-500: #22c55e;
+  --green-600: #16a34a;
+  --green-700: #15803d;
+  --green-800: #166534;
+  --green-900: #14532d;
+
+  /* Red — danger. Distinct from maroon on purpose: a danger state must not be
+     mistaken for brand chrome. */
+  --red-50: #fef2f2;
+  --red-100: #fee2e2;
+  --red-200: #fecaca;
+  --red-300: #fca5a5;
+  --red-400: #f87171;
+  --red-500: #ef4444;
+  --red-600: #dc2626;
+  --red-700: #b91c1c;
+  --red-800: #991b1b;
+  --red-900: #7f1d1d;
+
+  /* Orange — warning. Shifted to orange rather than gold so a warning never
+     reads as the gold brand accent. */
+  --orange-50: #fff7ed;
+  --orange-100: #ffedd5;
+  --orange-200: #fed7aa;
+  --orange-300: #fdba74;
+  --orange-400: #fb923c;
+  --orange-500: #f97316;
+  --orange-600: #ea580c;
+  --orange-700: #c2410c;
+  --orange-800: #9a3412;
+  --orange-900: #7c2d12;
+
+  /* Blue — info */
+  --blue-50: #eff6ff;
+  --blue-100: #dbeafe;
+  --blue-200: #bfdbfe;
+  --blue-300: #93c5fd;
+  --blue-400: #60a5fa;
+  --blue-500: #3b82f6;
+  --blue-600: #2563eb;
+  --blue-700: #1d4ed8;
+  --blue-800: #1e40af;
+  --blue-900: #1e3a8a;
+
+  /* ======================================================================
+     SEMANTIC TOKENS — LIGHT
+     ====================================================================== */
+
+  /* Surfaces */
+  --background: var(--slate-50);
+  --surface: #ffffff;
+  --surface-muted: var(--slate-100);
+  --card: #ffffff;
+  --card-foreground: var(--slate-900);
+  --popover: #ffffff;
+  --popover-foreground: var(--slate-900);
+  --overlay: rgb(15 23 42 / 0.5);
+
+  /* Text */
+  --foreground: var(--slate-900);
+  --muted-foreground: var(--slate-600);
+  --subtle-foreground: var(--slate-500);
+  --inverse-foreground: #ffffff;
+
+  /* Primary (brand maroon) */
+  --primary: var(--maroon-700);
+  --primary-foreground: #ffffff;
+  --primary-hover: var(--maroon-800);
+  --primary-active: var(--maroon-900);
+  --primary-text: var(--maroon-700);
+  --primary-soft: var(--maroon-50);
+  --primary-soft-border: var(--maroon-200);
+  --primary-soft-foreground: var(--maroon-800);
+
+  /* Brand accent (PUP gold) */
+  --brand-accent: var(--gold-500);
+  --brand-accent-foreground: var(--maroon-900);
+  --brand-accent-hover: var(--gold-600);
+  --accent-text: var(--gold-800);
+  --accent-soft: var(--gold-50);
+  --accent-soft-border: var(--gold-200);
+
+  /* Neutral / secondary surfaces */
+  --secondary: var(--slate-100);
+  --secondary-foreground: var(--slate-900);
+  --muted: var(--slate-100);
+  --accent: var(--slate-100);
+  --accent-foreground: var(--slate-900);
+
+  /* Lines */
+  --border: var(--slate-200);
+  --border-strong: var(--slate-300);
+  /* Interactive boundaries (inputs, checkboxes) hold a 3:1 ratio against the
+     surface, per WCAG 1.4.11. Decorative `--border` does not have to. */
+  --input: var(--slate-500);
+  --ring: var(--maroon-600);
+
+  /* Semantic — soft fill + strong text, the default badge/alert treatment. */
+  --success: var(--green-100);
+  --success-border: var(--green-300);
+  --success-foreground: var(--green-800);
+  --success-solid: var(--green-700);
+  --success-solid-foreground: #ffffff;
+
+  --warning: var(--orange-100);
+  --warning-border: var(--orange-300);
+  --warning-foreground: var(--orange-800);
+  /* 700, not 600: white on orange-600 is only 3.56:1. */
+  --warning-solid: var(--orange-700);
+  --warning-solid-foreground: #ffffff;
+
+  --danger: var(--red-100);
+  --danger-border: var(--red-300);
+  --danger-foreground: var(--red-800);
+  --danger-solid: var(--red-600);
+  --danger-solid-foreground: #ffffff;
+
+  --info: var(--blue-100);
+  --info-border: var(--blue-300);
+  --info-foreground: var(--blue-800);
+  --info-solid: var(--blue-600);
+  --info-solid-foreground: #ffffff;
+
+  --neutral: var(--slate-100);
+  --neutral-border: var(--slate-300);
+  --neutral-foreground: var(--slate-700);
+
+  /* shadcn/ui expects `destructive` to be a STRONG red: base-nova uses it as a
+     text colour (`text-destructive`) and as a 10%-opacity fill, and inputs use
+     it for `aria-invalid`. It therefore cannot alias the pale `--danger` badge
+     fill (red-100), which is invisible as type. */
+  --destructive: var(--red-700);
+  --destructive-foreground: #ffffff;
+
+  /* Exam run states */
+  --exam-correct: var(--success);
+  --exam-correct-border: var(--success-border);
+  --exam-correct-foreground: var(--success-foreground);
+  --exam-incorrect: var(--danger);
+  --exam-incorrect-border: var(--danger-border);
+  --exam-incorrect-foreground: var(--danger-foreground);
+  --exam-unanswered: var(--neutral);
+  --exam-unanswered-border: var(--neutral-border);
+  --exam-unanswered-foreground: var(--neutral-foreground);
+  --exam-flagged: var(--accent-soft);
+  --exam-flagged-border: var(--accent-soft-border);
+  --exam-flagged-foreground: var(--accent-text);
+
+  /* Question difficulty */
+  --difficulty-easy: var(--success);
+  --difficulty-easy-border: var(--success-border);
+  --difficulty-easy-foreground: var(--success-foreground);
+  --difficulty-medium: var(--warning);
+  --difficulty-medium-border: var(--warning-border);
+  --difficulty-medium-foreground: var(--warning-foreground);
+  --difficulty-hard: var(--danger);
+  --difficulty-hard-border: var(--danger-border);
+  --difficulty-hard-foreground: var(--danger-foreground);
+
+  /* Question review status */
+  --status-draft: var(--neutral);
+  --status-draft-border: var(--neutral-border);
+  --status-draft-foreground: var(--neutral-foreground);
+  --status-pending: var(--warning);
+  --status-pending-border: var(--warning-border);
+  --status-pending-foreground: var(--warning-foreground);
+  --status-verified: var(--success);
+  --status-verified-border: var(--success-border);
+  --status-verified-foreground: var(--success-foreground);
+  --status-rejected: var(--danger);
+  --status-rejected-border: var(--danger-border);
+  --status-rejected-foreground: var(--danger-foreground);
+  --status-archived: var(--secondary);
+  --status-archived-border: var(--border-strong);
+  --status-archived-foreground: var(--slate-600);
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   SEMANTIC TOKENS — DARK
+   Brand scales are intentionally NOT redeclared: a maroon is a maroon in both
+   modes. Only the semantic layer flips.
+   ========================================================================== */
+
+.dark {
+  /* Surfaces — a stepped ladder so cards read against the page. */
+  --background: var(--slate-950);
+  --surface: var(--slate-900);
+  --surface-muted: var(--slate-800);
+  --card: var(--slate-900);
+  --card-foreground: var(--slate-100);
+  --popover: var(--slate-800);
+  --popover-foreground: var(--slate-100);
+  --overlay: rgb(2 6 23 / 0.7);
+
+  /* Text */
+  --foreground: var(--slate-100);
+  /* Ladder: foreground (100) → muted (300) → subtle (400). Both lower steps
+     were one rung too dark to clear 4.5:1 on --surface (slate-900). */
+  --muted-foreground: var(--slate-300);
+  --subtle-foreground: var(--slate-400);
+  --inverse-foreground: var(--slate-950);
+
+  /* Primary — lifted to 600 so white text still clears AA on a dark page,
+     and 300 for text so maroon stays readable as type. Hover/active go
+     DEEPER (700/800), not lighter: maroon-400/500 turned the button pink and
+     white-on-pink fell to 4.09:1 and 2.85:1. */
+  --primary: var(--maroon-600);
+  --primary-foreground: #ffffff;
+  --primary-hover: var(--maroon-700);
+  --primary-active: var(--maroon-800);
+  --primary-text: var(--maroon-300);
+  --primary-soft: var(--maroon-900);
+  --primary-soft-border: var(--maroon-800);
+  --primary-soft-foreground: var(--maroon-200);
+
+  /* Brand accent — gold needs no lifting, but its text partner does. */
+  --brand-accent: var(--gold-500);
+  --brand-accent-foreground: var(--maroon-900);
+  --brand-accent-hover: var(--gold-400);
+  --accent-text: var(--gold-300);
+  --accent-soft: var(--gold-900);
+  --accent-soft-border: var(--gold-800);
+
+  /* Neutral / secondary surfaces */
+  --secondary: var(--slate-800);
+  --secondary-foreground: var(--slate-100);
+  --muted: var(--slate-800);
+  --accent: var(--slate-800);
+  --accent-foreground: var(--slate-100);
+
+  /* Lines */
+  --border: var(--slate-800);
+  --border-strong: var(--slate-700);
+  --input: var(--slate-500);
+  --ring: var(--maroon-400);
+
+  /* Semantic — inverted: a deep tinted fill with a light text partner. */
+  --success: var(--green-900);
+  --success-border: var(--green-700);
+  --success-foreground: var(--green-200);
+  /* 700, not 600: white on green-600 is only 3.30:1. */
+  --success-solid: var(--green-700);
+  --success-solid-foreground: #ffffff;
+
+  --warning: var(--orange-900);
+  --warning-border: var(--orange-700);
+  --warning-foreground: var(--orange-200);
+  --warning-solid: var(--orange-500);
+  --warning-solid-foreground: var(--slate-950);
+
+  --danger: var(--red-900);
+  --danger-border: var(--red-700);
+  --danger-foreground: var(--red-200);
+  --danger-solid: var(--red-600);
+  --danger-solid-foreground: #ffffff;
+
+  --info: var(--blue-900);
+  --info-border: var(--blue-700);
+  --info-foreground: var(--blue-200);
+  --info-solid: var(--blue-600);
+  --info-solid-foreground: #ffffff;
+
+  --neutral: var(--slate-800);
+  --neutral-border: var(--slate-700);
+  --neutral-foreground: var(--slate-300);
+
+  --destructive: var(--red-400);
+  --destructive-foreground: var(--slate-950);
+
+  /* Question review status — archived gets its own quieter slate pairing. */
+  --status-archived: var(--slate-800);
+  --status-archived-border: var(--slate-700);
+  --status-archived-foreground: var(--slate-400);
+
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   NON-COLOR TOKENS — shared by both modes
+   ========================================================================== */
+
+:root {
+  /* Radius */
+  --radius: 0.625rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --space-0: 0;
+  --space-px: 1px;
+  --space-0-5: 0.125rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+
+  /* Typography — Inter for UI, Poppins for headings. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-heading: "Poppins", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 1.875rem;
+  --font-size-4xl: 2.25rem;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.625;
+
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.025em;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px oklch(0 0 0 / 0.1),
+    0 2px 4px -2px oklch(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px oklch(0 0 0 / 0.1),
+    0 4px 6px -4px oklch(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px oklch(0 0 0 / 0.1),
+    0 8px 10px -6px oklch(0 0 0 / 0.1);
+
+  /* Z-index */
+  --z-base: 0;
+  --z-dropdown: 1000;
+  --z-sticky: 1020;
+  --z-fixed: 1030;
+  --z-modal-backdrop: 1040;
+  --z-modal: 1050;
+  --z-popover: 1060;
+  --z-tooltip: 1070;
+  --z-toast: 1080;
+
+  /* Layout */
+  --sidebar-width: 16rem;
+  --sidebar-width-collapsed: 4.5rem;
+  --topbar-height: 4rem;
+  --bottom-nav-height: 4rem;
+  --content-max-width: 80rem;
+}
+
+.dark {
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.4);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.5), 0 1px 2px -1px oklch(0 0 0 / 0.5);
+  --shadow-md: 0 4px 6px -1px oklch(0 0 0 / 0.5),
+    0 2px 4px -2px oklch(0 0 0 / 0.5);
+  --shadow-lg: 0 10px 15px -3px oklch(0 0 0 / 0.5),
+    0 4px 6px -4px oklch(0 0 0 / 0.5);
+  --shadow-xl: 0 20px 25px -5px oklch(0 0 0 / 0.5),
+    0 8px 10px -6px oklch(0 0 0 / 0.5);
+}

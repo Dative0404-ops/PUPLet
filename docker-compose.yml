@@ -1,0 +1,34 @@
+# Local development database for the PUP LET Reviewer monorepo.
+#
+# PostgreSQL 16 with pgvector pre-installed. The extension itself is created by
+# docker/postgres/init/01-extensions.sql the first time the volume is empty.
+#
+#   docker compose up -d db        # start
+#   docker compose ps              # check health
+#   docker compose logs -f db      # follow logs
+#   docker compose down            # stop, keep data
+#   docker compose down -v         # stop, wipe the pgdata volume
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: let-reviewer-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: let_reviewer
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # Published on 5433 to avoid clashing with a local PostgreSQL service on 5432.
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d let_reviewer"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pgdata:

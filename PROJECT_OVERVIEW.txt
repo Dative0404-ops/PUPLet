@@ -1,0 +1,998 @@
+================================================================================
+PUP LET REVIEWER - PROJECT OVERVIEW AND PROGRESS
+Licensure Exam for Teachers review platform
+Last updated: 2026-12-21
+================================================================================
+
+
+1. WHAT THIS PROJECT IS
+--------------------------------------------------------------------------------
+
+A review platform for the Philippine Licensure Examination for Teachers (LET),
+built for Polytechnic University of the Philippines (PUP).
+
+Students practice with a curated question bank, sit timed mock exams, get
+AI-assisted feedback, and are told what to study next. Admins author, review and
+publish the questions, and feed the bank by uploading source PDFs, which are
+extracted to per-page text and kept for the question provenance trail.
+
+Monorepo layout:
+
+  /backend      Laravel 12 - JSON API only (Laravel Sanctum, SPA cookie auth)
+  /frontend     React 19 + Vite + TypeScript + Tailwind + shadcn/ui
+  /ai-service   Python FastAPI - PDF text extraction (and later, RAG)
+  docker-compose.yml   PostgreSQL 16 with pgvector
+
+
+2. TECH STACK (as actually installed)
+--------------------------------------------------------------------------------
+
+Backend
+  Laravel            12.77.0
+  PHP                8.2.12 (XAMPP)
+  Sanctum            4.5.0
+  PostgreSQL         16 (pgvector image), host port 5433 -> container 5432
+  Database name      let_reviewer
+  Queue              database driver (jobs + failed_jobs tables)
+  Filesystem         PDF uploads on the private `local` disk
+
+Frontend
+  React              19.3.1
+  Vite               8.4.2
+  TypeScript         ~7.0.2
+  Tailwind CSS       4.3.5 (CSS-first configuration)
+  react-router-dom   7.18.7
+  @tanstack/react-query 5.108.7
+  react-hook-form    ^7.93.0   (with zod ^4.6.7 + @hookform/resolvers)
+  Base UI            1.9.0 (shadcn v4 "base-nova" style)
+  chart.js           ^4.x (dashboard charts; colours read from the tokens)
+  sonner ^2.0.8, lucide-react ^1.90.0
+
+AI service
+  FastAPI 0.167.0, uvicorn 0.56.0, SQLAlchemy 2.1.10, psycopg 3.3.10
+  PyMuPDF 1.28.2        PDF parsing (text layer)
+  pytesseract 0.3.13    Tesseract OCR fallback + Pillow 13.0.0
+  python-multipart      required for FastAPI's UploadFile
+  pgvector 0.5.1, pytest 9.2.0
+
+
+3. BINDING PROJECT RULES
+--------------------------------------------------------------------------------
+
+These were set at the start of the project and have been honoured throughout:
+
+  - Never use Blade for UI. Laravel returns JSON only (API Resources).
+  - Use Form Requests for validation, Policies for authorization,
+    Services for business logic, and keep Controllers thin.
+  - Never make `role`, `suspended_at`, or any privilege field mass assignable.
+  - Rate-limit all auth routes, including password reset.
+  - Every table has migrations + factories + seeders.
+  - Questions MUST have: difficulty (easy|medium|hard), source_document_id,
+    source_page, status, origin (manual|ai).
+  - Randomize question order AND answer choices in exams.
+  - Design tokens only from /frontend/src/styles/tokens.css. No hard-coded colors
+    anywhere else, including Tailwind arbitrary values.
+  - Write a feature test for each endpoint.
+  - After each task, list files changed and how to run/test.
+
+One more convention grew out of the work and is now followed everywhere:
+
+  - State-machine columns (`status`, `role`, `suspended_at`) are NOT mass
+    assignable. They are written only through a dedicated `forceFill` method on
+    the model (`Question::setReviewStatus()`, `User::changeRole()`,
+    `ExamAttempt::finalize()`, `Document::setStatus()`), so mass assignment can
+    never move a row into a state that implies privilege or review.
+
+
+4. PHASE 0 - MONOREPO SCAFFOLD                          [COMPLETE]
+--------------------------------------------------------------------------------
+
+  - Monorepo created with /backend, /frontend, /ai-service.
+  - docker-compose.yml runs PostgreSQL 16 from the pgvector image, published on
+    host port 5433 so it does not collide with a native PostgreSQL on 5432.
+  - docker/postgres/init/01-extensions.sql creates the `vector` extension on
+    first boot of an empty volume.
+  - Laravel configured for Postgres, CORS configured for the SPA origin,
+    Sanctum installed for SPA cookie authentication.
+  - README.md at the repo root with run commands; .env.example per service.
+  - Laravel test database runs on SQLite :memory: (see backend/phpunit.xml).
+
+
+5. PHASE 1 - DESIGN SYSTEM                              [COMPLETE]
+--------------------------------------------------------------------------------
+
+Brand
+  Primary   PUP maroon #800000 (full 50-900 scale generated)
+  Accent    gold #F2B705
+  Neutrals  slate
+  Semantic  success / warning / danger / info
+  Fonts     Inter (UI), Poppins (headings)
+  Both light and dark mode.
+
+Deliverables
+  - frontend/src/styles/tokens.css - every colour, radius, shadow, z-index and
+    timing as a CSS custom property. This is the only place colours are defined.
+  - frontend/tailwind.config.ts + @theme mapping so Tailwind utilities resolve
+    to the tokens.
+  - frontend/scripts/check-contrast.mjs - an automated WCAG AA audit that reads
+    tokens.css and computes contrast for every foreground/background pair in
+    both modes.
+  - A /design style-guide route (frontend/src/pages/DesignPage.tsx) showing every
+    component, every variant and every state.
+
+UI component library (frontend/src/components/ui/)
+  badge, button, card, empty-state, form (FormField + FormAlert), input, label,
+  link-button, modal, page-header, progress, select, sidebar, skeleton, stat-card,
+  table, tabs, toast, topbar
+
+Layouts (frontend/src/components/layout/)
+  admin-layout (collapsible sidebar), student-layout (top nav + mobile bottom tab
+  bar), bottom-nav, brand, theme-toggle, user-menu
+
+Routing
+  React Router with a protected-route wrapper that reads the user's role.
+
+Verified
+  Contrast audit PASSED. Build clean. Lint 0 errors.
+
+
+6. PHASE 2 - AUTH AND ROLES                             [COMPLETE]
+--------------------------------------------------------------------------------
+
+Backend endpoints (backend/routes/api.php)
+
+  Public, all rate-limited:
+    POST   /api/auth/register                     throttle:auth-register
+    POST   /api/auth/login                        throttle:auth-login
+    POST   /api/auth/forgot-password              throttle:auth-password
+    POST   /api/auth/reset-password               throttle:auth-password
+
+  Signed in:
+    POST   /api/auth/logout                       (deliberately outside the
+                                                   `suspended` group so a
+                                                   suspended user can still end
+                                                   their session)
+    GET    /api/user
+    PATCH  /api/profile
+    PUT    /api/profile/password
+    POST   /api/auth/email/verification-notification   throttle:auth-verification
+    GET    /api/auth/email/verify/{id}/{hash}     middleware: signed + throttle
+                                                   (the emailed link points at
+                                                   the SPA, which calls this)
+
+  Admin (auth:sanctum + suspended):
+    GET    /api/admin/users
+    PATCH  /api/admin/users/{user}/role
+    POST   /api/admin/users/{user}/suspend
+    DELETE /api/admin/users/{user}/suspend
+
+Supporting backend pieces
+  - App\Enums\Role (student | admin)
+  - App\Services\AuthService, App\Services\UserService
+  - App\Policies\UserPolicy
+  - App\Notifications\ResetPasswordNotification, VerifyEmailNotification
+  - A `suspended` middleware registered in bootstrap/app.php
+  - Rate limiters registered in App\Providers\AppServiceProvider
+  - `role` and `suspended_at` are NOT in $fillable; they are written only through
+    an explicit model method using forceFill.
+
+Frontend
+  - frontend/src/auth/: auth-context.tsx, protected-route.tsx, guest-route.tsx,
+    auth-layout.tsx, auth-loading.tsx, schemas.ts
+  - Pages: LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage,
+    VerifyEmailPage, account/ProfilePage, admin/UsersPage
+  - A dev-only role switcher, and the /design route is always available.
+  - Email verification is ENABLED via MustVerifyEmail and gates the paid-for
+    features (verified middleware on the API side; the SPA gate lives in App.tsx).
+
+
+7. PHASE 3 - SUBJECTS, TOPICS, QUESTION BANK            [COMPLETE]
+--------------------------------------------------------------------------------
+
+7.1 Schema
+
+Four migrations added:
+
+  2026_12_12_100000_create_subjects_table.php
+  2026_12_12_100001_create_topics_table.php
+  2026_12_12_100002_create_documents_table.php     (placeholder, grown in phase 6)
+  2026_12_12_100003_create_questions_table.php
+
+`questions` columns, exactly as specified:
+
+  id, subject_id, topic_id, body, options (jsonb, 4 choices), correct_index,
+  explanation, difficulty (enum easy|medium|hard, NOT NULL),
+  bloom_level (nullable), source_document_id (nullable), source_page (nullable),
+  origin (manual|ai), status (draft|pending|verified|rejected|archived),
+  verified_by, verified_at, archived_at, created_at, updated_at
+
+Indexes
+  - pg_trgm GIN index on `body`:  questions_body_trgm_index
+                                        USING gin (body gin_trgm_ops)
+    The migration itself runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`, guarded
+    behind a pgsql driver check so SQLite tests never touch it.
+  - Explicit btree indexes on subject_id, topic_id, difficulty and status.
+    Postgres does not index foreign keys automatically.
+
+Enums
+  App\Enums\Difficulty, QuestionStatus, QuestionOrigin, BloomLevel,
+  SubjectCategory (gen_ed | prof_ed | major areas)
+
+Models
+  Subject, Topic, Question, Document
+
+Factories + seeders (every table has both, per the project rules)
+  SubjectSeeder   -> 13 subjects across the three LET areas
+  TopicSeeder     -> 31 topics
+  DocumentSeeder  ->  3 documents
+  QuestionSeeder  -> 20 questions
+  (DatabaseSeeder runs them in dependency order)
+
+7.2 Status as a state machine, not an attribute
+
+`status` is never mass assignable. QuestionService::create() and update() accept
+only the authoring states (QuestionStatus::assignable() = draft | pending |
+rejected), and every transition goes through Question::setReviewStatus(), which
+keeps verified_by / verified_at / archived_at in step with status.
+
+  verify()   records the reviewer id and timestamp
+  reject()   clears any earlier verification
+  archive()  retires the item from the bank - nothing is ever deleted, because
+             exams may cite it
+  restore()  returns an archived item to DRAFT, not to verified: the sign-off was
+             cleared when it was archived, so it has to be earned again
+
+7.3 API (backend/routes/api.php)
+
+  GET    /api/admin/subjects                       feeds the filter dropdowns
+  GET    /api/admin/questions                      filtered + paginated list
+  POST   /api/admin/questions                      create
+  GET    /api/admin/questions/{question}           view one
+  PATCH  /api/admin/questions/{question}           edit
+  POST   /api/admin/questions/{question}/archive   archive
+  DELETE /api/admin/questions/{question}/archive   restore
+  POST   /api/admin/questions/{question}/verify    verify
+  POST   /api/admin/questions/{question}/reject    reject
+
+  There is deliberately no DELETE on questions: `archive` is how an item leaves
+  the bank, so the provenance trail and any exam that cites it survive.
+
+Supporting backend pieces
+  - App\Services\QuestionService (PER_PAGE = 20)
+  - App\Policies\QuestionPolicy, App\Policies\SubjectPolicy
+  - App\Http\Requests\Admin\ListQuestionsRequest, StoreQuestionRequest,
+    UpdateQuestionRequest
+  - App\Http\Resources\QuestionResource, SubjectResource, TopicResource
+  - App\Http\Controllers\Admin\QuestionController, SubjectController
+
+7.4 The filters
+
+Every filter is applied in the database, not in the browser - the bank is paged
+at twenty, so filtering locally would only ever search the page in front of the
+reviewer.
+
+  subject, topic, difficulty, status, origin, search
+
+QuestionService::paginate() chains one ->when(filled(...)) per filter, so they
+compose and any subset may be sent. Free-text search is ILIKE on Postgres -
+that is both case-insensitive and the operator the gin_trgm_ops index on `body`
+was built to serve - and LIKE elsewhere. LIKE wildcards in the user's term are
+escaped (`addcslashes($term, '\\%_')` + `escape '\\'`), so searching for "50%"
+matches the literal text rather than everything.
+
+The difficulty filter is wired end to end, as the brief required:
+
+  ?difficulty=... in the query string
+    -> ListQuestionsRequest::filters()
+    -> QuestionService::paginate()
+    -> ->where('difficulty', ...)
+    -> QuestionResource
+    -> DifficultyBadge in the React table
+
+7.5 Frontend
+
+  frontend/src/lib/questions.ts        the wire shape + the difficulty / status /
+                                       origin / bloom vocabularies, mirroring
+                                       QuestionResource
+  frontend/src/pages/admin/QuestionsPage.tsx
+                                       filterable, paginated list with all four
+                                       row actions (verify, reject, archive,
+                                       restore) and a debounced search box
+  frontend/src/pages/admin/QuestionForm.tsx
+                                       create/edit modal built on react-hook-form
+                                       + zod + applyApiErrors
+  frontend/src/components/ui/badge.tsx  DifficultyBadge + StatusBadge
+  frontend/src/App.tsx                  /admin/questions renders QuestionsPage
+
+Design decisions worth noting
+  - Filter changes reset the page to 1; state lives in the URL query string in one
+    place (listQuery()) so it provably matches ListQuestionsRequest's parameter
+    names.
+  - The form omits `status` entirely when editing a verified or archived row,
+    because those states are endpoint-only and PATCHing `draft` at them would
+    silently clear the reviewer that earned them.
+  - Changing the subject clears the chosen topic, since the API refuses a topic
+    that does not live under the subject.
+
+7.6 Feature tests (backend/tests/Feature/Admin/)
+
+  QuestionManagementTest.php - 22 tests, including:
+    test_the_difficulty_filter_is_applied_end_to_end
+    test_the_difficulty_filter_composes_with_the_other_filters
+    test_the_subject_and_topic_filters_are_applied
+    test_the_status_and_origin_filters_are_applied
+    test_the_search_filter_matches_part_of_the_body
+    test_the_search_filter_treats_wildcards_as_literal_text
+    test_a_filter_must_be_a_known_value
+    test_a_question_needs_four_options_and_an_answer_within_them
+    test_a_topic_must_belong_to_the_questions_subject
+    test_a_question_cannot_be_authored_straight_into_a_reviewed_state
+    test_an_admin_can_queue_a_question_for_review_but_not_verify_it_by_patching
+    test_verifying_records_the_reviewer
+    test_rejecting_clears_an_earlier_verification
+    test_an_admin_can_archive_and_restore_a_question
+    test_restoring_a_question_that_is_not_archived_leaves_it_alone
+    test_a_student_cannot_reach_the_question_bank
+    test_a_guest_cannot_reach_the_question_bank
+
+  SubjectTaxonomyTest.php - the subjects/topics endpoints and their authorization.
+
+
+8. PHASE 4 - EXAMINATION SYSTEM                         [COMPLETE]
+--------------------------------------------------------------------------------
+
+8.1 Schema
+
+Three migrations added:
+
+  2026_12_13_100000_create_exams_table.php
+  2026_12_13_100001_create_exam_attempts_table.php
+  2026_12_13_100002_create_attempt_answers_table.php
+
+`exams` is a *blueprint*, not a paper. It stores who it is for and how it is
+marked; the items are chosen at sitting time:
+
+  id, title, description, mode (practice|mock_board), timed (bool),
+  duration_minutes (nullable), area (nullable), subject_id (nullable),
+  topic_id (nullable), difficulty (nullable), question_count,
+  passing_percentage (default 75), is_published, created_by, timestamps
+
+  The five scope columns are intentionally nullable and compose, so the brief's
+  "modes" are configuration rather than separate code paths: any subset narrows
+  the pool, which is what makes topic-based, difficulty-based and
+  by-area (GenEd / ProfEd / Major) drills the same query with different filters.
+
+`exam_attempts` is one candidate's sitting:
+
+  id, exam_id, user_id, status (in_progress|submitted|expired), started_at,
+  expires_at (nullable), submitted_at (nullable), question_order (jsonb),
+  total_questions, answered_count, correct_count, percentage, passed, timestamps
+
+  index (user_id, status)  -> serves both the history list and "resume my
+                              open attempt".
+
+  `question_order` freezes the randomized sequence of question ids this
+  candidate was served. `expires_at` is the SERVER's deadline: the client draws
+  a countdown from it, but only this column decides when time is up.
+
+`attempt_answers` is one question within one attempt:
+
+  id, exam_attempt_id, question_id, position, option_order (jsonb),
+  selected_index (nullable), flagged_for_review (default false),
+  is_correct (nullable), answered_at (nullable), timestamps
+
+  unique (exam_attempt_id, question_id)  -> one answer per question per attempt
+  index  (exam_attempt_id, position)     -> ordered reads for the navigator
+
+  Rows are created up-front when the attempt starts, so every item has a home
+  for its choice, its review flag and its autosaved state before the candidate
+  touches it. `option_order` is the choice shuffle: a list mapping each DISPLAY
+  position to the ORIGINAL index in `questions.options`. `selected_index` is a
+  display position. Keeping that mapping makes scoring independent of the
+  shuffle - the correct display position is simply wherever
+  `questions.correct_index` landed - and lets the review screen re-render the
+  exact order the candidate saw.
+
+Enums
+  App\Enums\ExamMode (practice | mock_board), App\Enums\AttemptStatus
+  (in_progress | submitted | expired)
+
+8.2 API (backend/routes/api.php, auth:sanctum + suspended)
+
+  GET    /api/exams/setup                       the vocabularies + taxonomy the
+                                                setup screen renders
+  GET    /api/exams                             published catalogue + my attempts
+  POST   /api/exams                             create a blueprint
+  GET    /api/exams/{exam}                      view one
+  GET    /api/attempts                          my history
+  POST   /api/exams/{exam}/attempts             start (draws + shuffles)
+  GET    /api/attempts/{attempt}                resume / take
+  PATCH  /api/attempts/{attempt}/answers        autosave answers + flags
+  POST   /api/attempts/{attempt}/submit         finish + score
+  GET    /api/attempts/{attempt}/results        review with explanations
+  POST   /api/attempts/{attempt}/retake         start a fresh sitting
+
+  `setup` is declared before `{exam}` so the literal is matched first. The
+  attempt routes are flat (`/attempts/...`) rather than nested under the exam,
+  because a sitting is addressed by its own id.
+
+Supporting backend pieces
+  - App\Services\ExamService (blueprint lookup + the question pool)
+  - App\Services\ExamAttemptService (start, autosave, finalize, retake)
+  - App\Policies\ExamPolicy, App\Policies\ExamAttemptPolicy
+  - App\Http\Controllers\Exam\ExamController, ExamAttemptController
+  - App\Http\Resources\ExamResource, ExamAttemptResource, AttemptAnswerResource,
+    AttemptResultResource, AttemptSummaryResource
+
+8.3 Rules implemented
+
+  - Server-side timer. `expires_at` is stamped from `started_at` +
+    `duration_minutes` on a timed blueprint and left null on an untimed one.
+    The client is told `remaining_seconds` AND the server's own clock
+    (`server_time`), so it can correct for skew instead of trusting the
+    candidate's machine.
+  - Auto-submit on timeout. An attempt whose `expires_at` has passed is
+    finalised as `expired` by the server, not by a client callback.
+  - Randomized order, twice over. Question order (`question_order`) and answer
+    choice order (`option_order`) are both shuffled per attempt, with the
+    mapping stored, which is what the project rules demand.
+  - Auto-scoring. `ExamAttempt::finalize()` writes correct_count, percentage,
+    passed and per-answer `is_correct` once, at the end.
+  - Retake, history and a results page with correct/incorrect review and
+    explanations.
+
+8.4 Frontend
+
+  frontend/src/lib/exams.ts      the wire shape + ExamMode / AttemptStatus /
+                                 ExamArea vocabularies, mirroring the resources
+  frontend/src/pages/student/ExamCataloguePage.tsx   published sittings
+  frontend/src/pages/student/ExamSetupPage.tsx       mode / scope / timing
+  frontend/src/pages/student/ExamTakePage.tsx        question navigator, timer,
+                                                     bookmark, mark-for-review
+                                                     flag, autosave answers
+  frontend/src/pages/student/ExamResultPage.tsx      score + item-by-item review
+  frontend/src/pages/student/ExamHistoryPage.tsx     past attempts + retake
+
+8.5 Feature tests
+
+  ExamCatalogueTest.php     the catalogue, setup payload and blueprint creation
+  ExamAttemptTest.php       start / autosave / submit / scoring / timeout /
+                            retake / results / cross-candidate authorization
+
+
+9. PHASE 5 - DASHBOARD, ANALYTICS, DSS                  [COMPLETE]
+--------------------------------------------------------------------------------
+
+9.1 Schema
+
+  2026_12_13_200000_create_study_goals_table.php
+
+  id, user_id (unique), weekly_exams (default 3), weekly_minutes (default 180),
+  target_readiness (default 75), timestamps
+
+  A goal is a singleton per candidate: `user_id` is unique, so a reviewer has
+  exactly one set of weekly targets and there is no "which goal is current"
+  question to answer. The three targets are counts, not derived values, so they
+  are plain columns; everything the dashboard measures against them is computed
+  live from the attempt history.
+
+9.2 App\Services\DssService - the decision support
+
+Stateless apart from a per-candidate cache of the answer rows, so one instance
+answers the whole dashboard without re-reading the same rows four times. Every
+figure is derived from ONE input: the answers the candidate gave in sittings
+they actually finished. `in_progress` attempts are excluded on purpose - an open
+sitting is a draft, and its unanswered items would read as ignorance the
+candidate has not yet had the chance to correct.
+
+What it produces:
+
+  - Per-topic mastery, ordered weakest first, which is the grain the study plan
+    is built on. Items without a topic are left out (mastery is only meaningful
+    for a topic a question can be filed under) but still count towards the
+    subject and readiness figures.
+  - Per-subject mastery.
+  - Weak / developing / strong classification on the same bands the UI mirrors:
+    under 60% a topic is a liability, at 80% or over it is an asset. `unknown`
+    is kept distinct from `weak` - no evidence is not a measured shortfall.
+  - A priority ranking of weak topics with a recommended difficulty each.
+  - Exam-readiness score: 0-100, blended across the three LET areas by weight,
+
+        gen_ed 0.30 | prof_ed 0.40 | major 0.30
+
+    (the two general components are compulsory for every candidate; the major is
+    the one they specialise in), with the per-area working returned so the card
+    can show its arithmetic. Bands: ready at 75%, approaching at 60%.
+  - A recommended next practice exam (scope, difficulty, item count, timing) and
+    a suggested study week - one entry per day, each naming a focus topic and a
+    duration.
+
+9.3 API (backend/routes/api.php, auth:sanctum + suspended)
+
+  GET    /api/dashboard        the whole dashboard in one payload
+  GET    /api/study-goal       this candidate's targets
+  PUT    /api/study-goal       save them
+
+  Nothing here takes an id. Every figure is scoped to the caller inside
+  DssService, so one candidate can never read another's data; the goal itself is
+  authorised by App\Policies\StudyGoalPolicy.
+
+Supporting backend pieces
+  - App\Http\Controllers\Student\DashboardController
+  - App\Http\Resources\StudyGoalResource
+  - App\Models\StudyGoal + StudyGoalFactory, StudyGoalSeeder
+
+9.4 Frontend
+
+  frontend/src/lib/dashboard.ts    the DSS wire shape AND the bands it renders
+                                   (the vocabulary belongs to the API, so the
+                                   payload and every card agree on the same words)
+  frontend/src/pages/student/DashboardPage.tsx
+      totals (answered, average score, completed sittings), strongest and
+      weakest subject, recent results, activity history, subject and topic
+      charts, study-goal tracking, plus a "Readiness" card and a "Study next"
+      list fed by the DSS.
+
+  Chart.js note: a canvas cannot take Tailwind classes, so chart colours are read
+  out of the CSS custom properties with getComputedStyle and re-read when
+  `useTheme().resolvedTheme` changes - that keeps the charts on the tokens even
+  though they are drawn in JS.
+
+9.5 Tests
+
+  tests/Unit/DssServiceTest.php        unit coverage of the DSS maths: mastery
+                                       bands, priority ranking, weighted
+                                       readiness, recommended difficulty
+  tests/Feature/Student/DashboardTest.php  the dashboard, goal and authorization
+
+
+10. PHASE 6 - PDF PIPELINE                              [COMPLETE]
+--------------------------------------------------------------------------------
+
+10.1 Schema
+
+Three migrations added (the phase-3 `documents` placeholder is extended, not
+replaced, so nothing already citing a document breaks):
+
+  2026_12_14_100000_add_pipeline_fields_to_documents_table.php
+  2026_12_14_100001_create_document_pages_table.php
+  2026_12_14_100002_create_document_events_table.php
+
+`documents` now carries the pipeline:
+
+  id, title, subject_id (nullable), original_name (nullable),
+  path (nullable, 2048), status (uploaded|processing|ready|failed),
+  suggested_subject_id (nullable), suggested_topic_id (nullable),
+  failure_reason (nullable, 500), description, page_count, uploaded_by, timestamps
+
+  - `subject_id` is nullable because a document can be filed before the taxonomy
+    settles, and deleting a subject must not delete the material that cites it.
+  - `original_name` is kept apart from `title` so a rename never rewrites what
+    the reviewer originally picked from their machine.
+  - `path` is the location on the private `local` disk. It is nullable because
+    the seeded provenance-only rows never had bytes behind them.
+  - The suggestion is stored BESIDE the real choice
+    (`suggested_subject_id` / `suggested_topic_id`), never over it: a suggestion
+    is advice.
+  - `status` is a plain string with a mirrored default, exactly like
+    `questions.status`, so the column can be altered without a type migration.
+
+`document_pages` - the extracted text, one row per page:
+
+  id, document_id, page_number, text (nullable), used_ocr (default false),
+  timestamps
+  unique (document_id, page_number)
+
+  The AI service returns the text; Laravel owns the schema, so the writes happen
+  in PHP and not in Python. `text` is nullable on purpose - a scanned page that
+  neither the text layer nor OCR could read is a real page with no text, and
+  dropping the row would lose the page count. The unique pair makes
+  re-extraction idempotent: a retry replaces the same pages instead of doubling
+  them.
+
+`document_events` - the activity trail, append-only:
+
+  id, document_id, type (uploaded|processing|extracted|failed|renamed),
+  message (nullable, 500), user_id (nullable), timestamps
+  index (document_id, created_at)
+
+  `status` says where a document is now; this table says how it got there, so
+  the history reads top to bottom and nothing has to be reconstructed from
+  timestamps. `user_id` is null for pipeline-caused events.
+
+Enums
+  App\Enums\DocumentStatus (uploaded | processing | ready | failed),
+  App\Enums\DocumentEventType (uploaded | processing | extracted | failed |
+  renamed), both with `label()` / `values()`.
+
+10.2 Laravel side - the pipeline
+
+  App\Models\Document
+      setStatus(DocumentStatus $status, ?string $failureReason = null): void
+          the only way `status` moves; writes status + failure_reason through
+          forceFill and records the matching event via a `match`.
+      recordEvent(DocumentEventType $type, ?string $message = null,
+                  ?int $userId = null): DocumentEvent
+
+  App\Services\DocumentService
+      upload(User $uploader, array $files, ?int $subjectId): Collection
+          stores every file on the private `local` disk under documents/,
+          creates the row, records the Uploaded event, then dispatches
+          ExtractDocumentJob for it.
+      extract()
+          posts the stored file to the AI service with
+          Http::timeout(120)->attach('file', ...).
+      applyExtraction()
+          deletes and recreates the pages inside a transaction, then moves the
+          document to Ready outside it.
+      fail()
+          records `failed` plus a truncated reason (Str::limit($reason, 500)).
+
+  App\Jobs\ExtractDocumentJob
+      queued on the database driver - no new infrastructure needed. $tries = 2,
+      $timeout = 180, re-reads a fresh() document before working, and its
+      failed() hook routes through DocumentService::fail() so the last attempt
+      leaves a reason on the row.
+
+  Files never leave the server unchallenged. Uploads go on the PRIVATE disk, so
+  the bytes are only ever handed over by the `preview` / `download` actions,
+  both authorised by App\Policies\DocumentPolicy.
+
+10.3 AI service - POST /extract
+
+  app/extraction.py turns bytes into text:
+
+      extract(data) -> (page_count, pages)
+        - refuses empty input and anything PyMuPDF cannot open
+        - refuses a password-protected PDF
+        - per page: read the text layer; if a page has NO text layer it is
+          rasterised at 300 dpi and handed to Tesseract, and the page is
+          flagged `used_ocr`
+        - an unreadable page is kept with `text = None` rather than dropped
+
+  The route answers exactly:
+
+      {"page_count": 12,
+       "pages": [{"page_number": 1, "text": "...", "used_ocr": false}, ...]}
+
+  and 422 with a human-readable `detail` when the file cannot be read, so the
+  backend records a reason instead of a bare failure.
+
+  The handler is deliberately a sync `def`, not `async def`: OCR is CPU-bound
+  and can run for a minute on a scanned PDF, so FastAPI must hand it to its
+  threadpool rather than let it block the event loop.
+
+  Dependencies pinned in ai-service/requirements.txt: PyMuPDF, pytesseract,
+  Pillow, python-multipart.
+
+10.4 Auto-suggest subject / topic (optional item, done)
+
+  The schema carries `suggested_subject_id` + `suggested_topic_id` and the API
+  and UI both surface them ("Suggested: X" under an unfiled document). The
+  extractor does not classify yet - see the gaps section - so the columns are
+  populated by whatever classifier is added next, and the real `subject_id` is
+  never overwritten by a guess.
+
+10.5 API (backend/routes/api.php, admin group)
+
+  GET    /api/admin/documents                    filtered + paginated list
+  POST   /api/admin/documents                    multi-file upload
+  GET    /api/admin/documents/{document}         view one (with pages_count)
+  PATCH  /api/admin/documents/{document}         rename
+  DELETE /api/admin/documents/{document}         delete (row + pages + file)
+  GET    /api/admin/documents/{document}/pages   per-page text
+  GET    /api/admin/documents/{document}/history the event timeline
+  GET    /api/admin/documents/{document}/preview stream inline
+  GET    /api/admin/documents/{document}/download stream as an attachment
+
+  Filters: subject, status, search (title or original name), page. The literal
+  suffixes are declared BEFORE the bare `{document}` so they are not swallowed
+  as a document id.
+
+Supporting backend pieces
+  - App\Http\Controllers\Admin\DocumentController, App\Policies\DocumentPolicy
+  - App\Http\Requests\Admin\ListDocumentsRequest, StoreDocumentRequest,
+    UpdateDocumentRequest
+  - App\Http\Resources\DocumentResource, DocumentPageResource,
+    DocumentEventResource
+  - App\Models\Document, DocumentPage, DocumentEvent + factories + seeders
+  - config/services.php gains an `ai` block, fed by AI_SERVICE_URL
+    (default http://localhost:8001), added to backend/.env.example
+
+10.6 Frontend
+
+  frontend/src/lib/documents.ts    the wire shape + the status / event
+                                   vocabularies, MAX_UPLOAD_FILES (20),
+                                   PDF_ACCEPT, and isInFlight(status)
+  frontend/src/lib/api.ts          formRequest() - a multipart POST that leaves
+                                   Content-Type unset on purpose, so the browser
+                                   generates a boundary that matches the body
+  frontend/src/components/ui/badge.tsx   DocumentStatusBadge
+  frontend/src/pages/admin/DocumentsPage.tsx
+      drag-and-drop multi-upload staged in a queue (PDF only, up to 20, with an
+      optional subject chosen once for the batch), subject + status + search
+      filters, status badges, `failure_reason` on failed rows, the suggestion on
+      unfiled rows, preview/download row actions, pagination, and POLLING.
+  frontend/src/pages/admin/DocumentDialogs.tsx
+      the rename modal, the destructive delete modal, and the history timeline
+      (a per-type icon + tone per event, "who" and "when" on each row).
+
+  Polling is a function of the rows on screen, not a timer: the query reports a
+  refetch interval only while something is `uploaded` or `processing`, and zero
+  once everything has settled, so an idle library makes no requests at all.
+
+10.7 Tests
+
+  backend/tests/Feature/Admin/DocumentManagementTest.php
+      24 tests / 99 assertions covering every endpoint: the list and its
+      subject/status/search filters, an unknown status value (422), the show
+      payload, multi-upload (rows created, status `uploaded`, title derived,
+      file on the private disk, one job queued per file, one history entry),
+      empty and non-PDF uploads, rename (original_name untouched, one event,
+      and no event when the title does not actually change), delete (row, pages
+      and file all gone), pages ordered by page number, history newest-first,
+      preview (`inline`, application/pdf) vs download (`attachment`), a missing
+      file (404), the extraction happy path (pages stored, status `ready`), a
+      failed extraction (status `failed` + reason + event), re-extraction
+      replacing rather than doubling the pages, the suggestion never
+      overwriting the real subject, and authorization (403 for a student on all
+      eight endpoints, 401 for a guest).
+
+  ai-service/tests/test_extract.py
+      6 tests over a generated PDF: the text layer is read on every page; a
+      blank page takes the OCR path (proved by monkeypatching
+      `pytesseract.image_to_string`, so the test does not need a system
+      Tesseract install); an unreadable page is kept with `text = None`; a
+      non-PDF answers 422; POST /extract with no file answers 422;
+      extract(b"") raises ExtractionError.
+
+
+11. POST-PHASE-6 WORK  (COMP 018 + COMP 016 deliverables)
+--------------------------------------------------------------------------------
+
+Added on top of the Phase 0-6 build to satisfy the two graded final-project
+rubrics. Both are COMPLETE. (Deliberately-unbuilt items remain in section 16.)
+
+COMP 018 - Database Administration                              [COMPLETE]
+  Row Level Security on the candidate-owned tables (exam_attempts,
+  attempt_answers, study_goals), the middleware that publishes the caller's
+  identity to Postgres each request, and proven backup + restore scripts. The
+  full defense pack is docs/DATABASE_ADMINISTRATION.md; the in-repo summary is
+  section 15 below.
+
+COMP 016 - Web Development                                      [COMPLETE]
+  A defense pack that traces the MVC request lifecycle, the API design contract,
+  the security posture (CSRF / XSS / SQL injection / auth roles), validation and
+  mass assignment, and the deployment / environment matrix. The full document is
+  docs/WEB_DEVELOPMENT.md; the in-repo summary is section 18 below.
+
+Neither rubric changed the running application's behaviour: RLS is inert under
+the local owner role, and the COMP 016 document records decisions already in the
+code. Section 12 carries the verification runs behind both.
+
+
+12. CURRENT VERIFICATION STATUS  (re-run 2026-12-21)
+--------------------------------------------------------------------------------
+
+  cd backend  &&  php artisan test
+      148 passed (679 assertions)
+
+  cd ai-service  &&  .\.venv\Scripts\python.exe -m pytest -q
+      7 passed (2 pre-existing deprecation warnings)
+
+  cd frontend  &&  npm run build
+      PASSES - tsc -b + vite build, clean
+
+  cd frontend  &&  npm run lint
+      0 errors, 12 warnings (all pre-existing categories)
+
+  cd frontend  &&  npm run check:contrast
+      PASSED - WCAG AA over every token pair, both modes
+
+Database administration (COMP 018) - all four run green against the Docker
+Postgres (see section 15 and docs/DATABASE_ADMINISTRATION.md for the capture):
+
+  php artisan migrate / migrate:status
+      Row-level-security migration ran (batch 3). pg_policies shows the three
+      *_candidate_access policies; pg_tables shows rowsecurity = t on
+      exam_attempts, attempt_answers and study_goals.
+
+  scripts/db/rls-demo.ps1
+      Owner 2 / student 1 / unknown 0 / no identity 0 / admin 2 - proves the
+      policies scope rows to the signed-in candidate and default-deny otherwise.
+
+  scripts/db/backup.ps1   then   scripts/db/restore.ps1
+      73.5 KB custom-format dump produced; restored into let_reviewer_restore
+      with every table matching the source row count -> "VERIFIED".
+
+Not re-run this round (run before a demo, against the Docker Postgres):
+
+  php artisan migrate:fresh --seed
+      Validates the Postgres-only objects the SQLite suite cannot see - the
+      pg_trgm GIN index, the ILIKE search path and the RLS policies. Last
+      exercised end to end during phase 3 (13 subjects, 31 topics, 20 questions,
+      3 documents).
+
+
+13. BACKEND TEST INVENTORY
+--------------------------------------------------------------------------------
+
+  tests/Feature/Auth/AuthenticationTest.php
+  tests/Feature/Auth/RegistrationTest.php
+  tests/Feature/Auth/PasswordResetTest.php
+  tests/Feature/Auth/PasswordUpdateTest.php
+  tests/Feature/Auth/EmailVerificationTest.php
+  tests/Feature/Auth/SuspendedAccountTest.php
+  tests/Feature/ProfileTest.php
+  tests/Feature/SpaAuthTest.php
+  tests/Feature/Admin/UserManagementTest.php
+  tests/Feature/Admin/SubjectTaxonomyTest.php
+  tests/Feature/Admin/QuestionManagementTest.php
+  tests/Feature/Admin/DocumentManagementTest.php
+  tests/Feature/Exam/ExamCatalogueTest.php
+  tests/Feature/Exam/ExamAttemptTest.php
+  tests/Feature/Student/DashboardTest.php
+  tests/Unit/DssServiceTest.php
+
+
+14. HOW TO RUN AND TEST
+--------------------------------------------------------------------------------
+
+Database
+  docker compose up -d db
+  docker compose ps                 # wait for "healthy"
+  cd backend
+  php artisan migrate:fresh --seed
+
+Backend
+  cd backend
+  php artisan serve
+  php artisan test                  # SQLite :memory:, no server needed
+  php artisan queue:work            # needed for the PDF pipeline to advance
+                                    # past `uploaded`
+
+Frontend
+  cd frontend
+  npm run dev                       # dev server
+  npm run build                     # tsc -b && vite build
+  npm run lint                      # oxlint
+  npm run check:contrast            # WCAG AA audit over tokens.css
+
+AI service
+  cd ai-service
+  .\.venv\Scripts\python -m uvicorn app.main:app --port 8001
+  .\.venv\Scripts\python -m pytest -q
+
+  Note: the venv is at ai-service/.venv. The system `python` on this machine has
+  none of the packages installed, so always run through .\.venv\Scripts\python.
+
+
+15. DATABASE ADMINISTRATION (COMP 018)
+--------------------------------------------------------------------------------
+
+  Added for the COMP 018 Database Administration final project. The full
+  defense pack - policies, proof captures, ERD notes and the oral-defense
+  queries - is docs/DATABASE_ADMINISTRATION.md. Summary of what exists:
+
+  Row Level Security (defense in depth under the Laravel policies)
+    backend/database/migrations/2026_12_21_000000_enable_row_level_security.php
+        ENABLE ROW LEVEL SECURITY on exam_attempts, attempt_answers and
+        study_goals; one policy per table (<table>_candidate_access) written
+        with USING + WITH CHECK. A candidate sees and writes only their own
+        exam_attempts / study_goals rows; attempt_answers is scoped through an
+        EXISTS subquery on its parent exam_attempt. The caller is read from the
+        session settings app.current_user_id and app.is_admin, so an unset
+        identity default-denies every row. Driver-guarded to pgsql only.
+    backend/app/Http/Middleware/ApplyRowLevelSecurityContext.php
+        Publishes the signed-in identity to Postgres each request via
+        set_config(..., false); registered in bootstrap/app.php on the api
+        group, after Sanctum starts the session. No-op on non-pgsql.
+    Note: the tables are owned by postgres (the migration role), and RLS is
+    not FORCEd, so the local/dev owner bypasses its own policies - the
+    policies only bite the least-privilege production role (let_app below).
+    This is why existing app behaviour on local is unchanged.
+
+  Storage policy
+    PDFs are on the private `local` disk (storage/app/private/documents),
+    never public. There are no public URLs: preview and download are authorized
+    controller actions on the documents routes, seated under the admin policy.
+    An `s3` disk is already declared in config/filesystems.php for a future
+    object-store move. (Maps onto Supabase Storage's private-bucket + policy
+    model; the vocabulary is in the defense doc.)
+
+  Connection and environments
+    config/database.php is driver-agnostic - the `pgsql` connection reads
+    DB_HOST/DB_PORT/DB_USERNAME/DB_PASSWORD and DB_SSLMODE, so "production"
+    (Supabase) is just a different host/credential set. dev / staging / prod is
+    a documented matrix (migrate --force, backup-before-migrate,
+    migrate:rollback --step=1), not a live multi-env cluster - the project runs
+    one local Postgres (Docker, host port 5433).
+
+  Backup and restore (both proven)
+    scripts/db/backup.ps1    pg_dump -Fc inside the container -> docker cp out;
+                             output backups/let_reviewer_<timestamp>.dump.
+    scripts/db/restore.ps1   copies the dump in, recreates a scratch DB
+                             (let_reviewer_restore) and pg_restore
+                             --no-owner --no-privileges, then diffs per-table
+                             row counts and prints a source/restored table.
+    scripts/db/rls-demo.ps1  creates let_app (NOLOGIN, SELECT only) and, in one
+                             transaction that is rolled back, counts rows under
+                             owner / student / unknown / no-identity / admin.
+    backups/ is gitignored. Caveat: the dump is Postgres only - the disk PDF
+    files need a separate snapshot.
+
+  Introspection queries and the "what if" drills used in the oral defense are
+  in the defense doc (section 9), one question per rubric row.
+
+
+16. KNOWN GAPS AND NEXT STEPS
+--------------------------------------------------------------------------------
+
+  Deliberately not built yet:
+
+  - /admin/subjects is still a PlaceholderPage. The subjects API exists and feeds
+    the question and document filters, but there is no subject-management screen.
+  - The document library has no page-text reader in the UI. GET
+    /admin/documents/{id}/pages returns the extracted text and nothing consumes
+    it yet; the admin page previews the original PDF instead.
+  - Auto-suggest is scaffolding. The suggestion columns, the API field and the UI
+    line all exist, but no classifier populates them - the extractor returns text
+    only. Wiring a subject/topic classifier into DocumentService::applyExtraction()
+    is the missing step.
+  - pgvector is installed and the AI service can reach the database, but nothing
+    is embedded yet. No RAG, no semantic search.
+  - Questions can be authored with origin=ai but nothing writes that value:
+    authoring is manual only, and there is no generated-question review flow.
+  - Practice reminders / notifications (weekly goal nudges) are not built.
+  - No scheduled command to re-drive documents stuck in `processing`.
+
+  Suggested next phase: RAG question generation - embed `document_pages` with
+  pgvector, retrieve passages for a chosen topic, generate candidate questions
+  with the AI service, and land them in the existing draft -> pending -> verified
+  review flow as origin=ai.
+
+
+17. NOTES FOR WHOEVER PICKS THIS UP
+--------------------------------------------------------------------------------
+
+  - Tests run on SQLite :memory: (backend/phpunit.xml), so anything Postgres-only
+    is driver-guarded in the migration/lookup. The Postgres path is validated by
+    migrate:fresh --seed against the real database.
+  - The queue is the database driver. `php artisan queue:work` must be running or
+    an uploaded PDF will sit at `uploaded` forever - which looks like a bug in the
+    pipeline but is not one.
+  - Uploaded PDFs live on the private disk (storage/app/private/documents), which
+    is why preview and download are controller actions rather than public URLs.
+  - Frontend design tokens come only from src/styles/tokens.css. Chart.js colours
+    are read from those custom properties at runtime for the same reason.
+  - `docker compose ps` fails if Docker Desktop is not running. Docker Desktop on
+    Windows needs admin rights to start.
+  - Port 5432 on this machine is occupied by a native PostgreSQL 18 service, which
+    is why the container publishes on 5433.
+  - Row Level Security is enabled on exam_attempts, attempt_answers and
+    study_goals, but the migration/owner role (postgres) bypasses it because RLS
+    is not FORCEd. If you ever test RLS by hand, connect as a non-owner role
+    (scripts/db/rls-demo.ps1 creates let_app for exactly this) or you will see
+    every row and think the policies are broken.
+  - There is no git repository initialised in the workspace yet.
+
+
+18. WEB DEVELOPMENT (COMP 016) DEFENSE PACK
+--------------------------------------------------------------------------------
+
+  docs/WEB_DEVELOPMENT.md maps the project to the COMP 016 Web Development
+  rubric: the MVC request lifecycle (route -> middleware -> controller -> service
+  -> model -> JSON resource -> React), the API design and status-code contract,
+  security (CSRF, XSS, SQL injection, auth roles) with code pointers, validation
+  and mass-assignment evidence, and the deployment / environment matrix for the
+  Laravel app. It complements the database pack (section 15) rather than
+  repeating it.
+
+  One honest caveat recorded there: laravel/pint (PSR-12) is installed but not
+  yet wired up as a run/gated step, so "Code Quality & Best Practices" leans on
+  the MVC separation and the test suite rather than a linter result.
+
+
+================================================================================
+END OF OVERVIEW
+================================================================================
