@@ -23,6 +23,10 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class ExamService
 {
+    public function __construct(private readonly SettingService $settings)
+    {
+    }
+
     /**
      * The published exams a candidate may sit, optionally filtered by mode.
      *
@@ -69,7 +73,10 @@ class ExamService
             'topic_id' => $data['topic_id'] ?? null,
             'difficulty' => $data['difficulty'] ?? null,
             'question_count' => $data['question_count'],
-            'passing_percentage' => $data['passing_percentage'] ?? 75,
+            // The candidate may set their own pass mark; when they do not, the
+            // platform default from Settings applies rather than a literal.
+            'passing_percentage' => $data['passing_percentage']
+                ?? (int) $this->settings->get('exam.default_passing_percentage'),
             'is_published' => false,
             'created_by' => $user->id,
         ]);

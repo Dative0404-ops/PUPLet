@@ -18,9 +18,18 @@ class DocumentPolicy
         return $user->isAdmin();
     }
 
+    /**
+     * Who may read one document — including its stored bytes.
+     *
+     * The document library itself is an admin surface, so `viewAny` stays
+     * admin-only. A single document is different: the study assistant cites
+     * pages, and a candidate has to be able to open the page a citation points
+     * at. That read is granted only for a `ready` document, so a candidate never
+     * sees half-extracted or failed material through a citation chip.
+     */
     public function view(User $user, Document $document): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || ($user->isStudent() && $document->isReady());
     }
 
     public function create(User $user): bool

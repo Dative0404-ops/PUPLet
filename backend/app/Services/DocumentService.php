@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Enums\DocumentEventType;
 use App\Enums\DocumentStatus;
+use App\Jobs\EmbedDocumentJob;
 use App\Jobs\ExtractDocumentJob;
+use App\Models\AiUsageLog;
 use App\Models\Document;
 use App\Models\Subject;
 use App\Models\Topic;
@@ -204,6 +206,54 @@ class DocumentService
         });
 
         $document->setStatus(DocumentStatus::Ready);
+
+        // Extraction has filled `document_pages`; retrieval needs the
+        // finer-grained vectors, so the AI service is asked to chunk and embed
+        // them next. Queued behind extraction rather than run inline: it is
+        // another provider call, and the document is already readable without
+        // it — only its retrievability waits.
+        EmbedDocumentJob::dispatch($document);
+    }
+
+    /**
+     * Ask the AI service to chunk and vectorise the document's extracted pages.
+     *
+     * The write lands in `document_chunks`, which Laravel never touches — the AI
+     * service is its only author. A failure is reported rather than recorded,
+     * because a document that could not be embedded is still a readable
+     * document; only its retrieval is missing, and there is no status to move.
+     * `documents:embed` is how it is retried.
+     */
+    public function embed(Document $document): bool
+    {
+        try {
+            $response = Http::timeout(200)
+                ->acceptJson()
+                ->post(rtrim((string) config('services.ai.url'), '/').'/embed-document', [
+                    'document_id' => $document->id,
+                ]);
+        } catch (Throwable) {
+            return false;
+        }
+
+        if ($response->failed()) {
+            return false;
+        }
+
+        $payload = $response->json();
+        $payload = is_array($payload) ? $payload : [];
+        $usage = is_array($payload['usage'] ?? null) ? $payload['usage'] : [];
+
+        AiUsageLog::create([
+            'provider' => (string) ($payload['provider'] ?? 'unknown'),
+            'model' => (string) ($payload['model'] ?? 'unknown'),
+            'prompt_tokens' => (int) ($usage['prompt_tokens'] ?? 0),
+            'completion_tokens' => (int) ($usage['completion_tokens'] ?? 0),
+            'total_tokens' => (int) ($usage['total_tokens'] ?? 0),
+            'cost_usd' => (float) ($usage['cost_usd'] ?? 0),
+        ]);
+
+        return true;
     }
 
     /**

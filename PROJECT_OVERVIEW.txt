@@ -14,7 +14,9 @@ built for Polytechnic University of the Philippines (PUP).
 Students practice with a curated question bank, sit timed mock exams, get
 AI-assisted feedback, and are told what to study next. Admins author, review and
 publish the questions, and feed the bank by uploading source PDFs, which are
-extracted to per-page text and kept for the question provenance trail.
+extracted to per-page text and kept for the question provenance trail. An admin
+can also draft candidate items from those pages with an LLM and review each one
+before it enters the bank.
 
 Monorepo layout:
 
@@ -53,6 +55,8 @@ AI service
   PyMuPDF 1.28.2        PDF parsing (text layer)
   pytesseract 0.3.13    Tesseract OCR fallback + Pillow 13.0.0
   python-multipart      required for FastAPI's UploadFile
+  httpx 0.29.0          the LLM call (OpenAI-compatible chat-completions)
+  pydantic 2.14.4       validates the model's JSON before it leaves the service
   pgvector 0.5.1, pytest 9.2.0
 
 
@@ -747,50 +751,242 @@ Supporting backend pieces
       extract(b"") raises ExtractionError.
 
 
-11. POST-PHASE-6 WORK  (COMP 018 + COMP 016 deliverables)
+11. PHASE 7 - AI QUESTION GENERATION                    [COMPLETE]
+--------------------------------------------------------------------------------
+
+11.1 Schema
+
+Three migrations added:
+
+  2026_12_22_100000_create_question_generations_table.php
+  2026_12_22_100001_create_ai_usage_logs_table.php
+  2026_12_22_100002_add_generation_id_to_questions_table.php
+
+`question_generations` - one row per drafting batch, the thing the admin polls:
+
+  id, document_id, subject_id, topic_id (nullable), page_from, page_to, count,
+  difficulty (nullable), question_type (default standard), bloom_level
+  (nullable), status (queued|processing|completed|failed), generated_count
+  (default 0), failure_reason (nullable, 500), requested_by (nullable),
+  timestamps; index on status and on document_id
+
+  The REQUEST is stored, not just the result, so a finished batch can be read
+  back long after the admin navigated away. `status` is a plain string with a
+  mirrored default, exactly like `documents.status` and `questions.status`, so
+  the column can be widened without a type migration.
+
+`ai_usage_logs` - the spend ledger, one line per provider call:
+
+  id, question_generation_id (nullable), provider (32), model (64),
+  prompt_tokens / completion_tokens / total_tokens (unsigned int, default 0),
+  cost_usd (decimal 12,6, default 0), timestamps; index question_generation_id
+
+  Kept a pure ledger on purpose: it records what a call cost and points at the
+  batch that caused it, but carries no batch state of its own, so spend can be
+  summed across batches without joining through anything mutable.
+
+`questions.generation_id` - provenance for a drafted item:
+
+  generation_id (nullable, FK -> question_generations, nullOnDelete)
+
+  Added `after('origin')` because it qualifies `origin=ai`: which AI batch wrote
+  this row. Nullable and nullOnDelete so the manually-authored bank is untouched
+  and deleting a batch never deletes a question that has since been reviewed.
+
+Enums
+  App\Enums\QuestionType (standard | scenario_based),
+  App\Enums\QuestionGenerationStatus (queued | processing | completed | failed),
+  both with `label()` / `values()`.
+
+11.2 Status as a state machine
+
+  App\Models\QuestionGeneration
+      setStatus(QuestionGenerationStatus $status, ?string $failureReason = null,
+                int $generatedCount = 0): void
+          the only way `status` moves. Writes status + failure_reason through
+          forceFill; `generated_count` is written ONLY on the Completed
+          transition, so a retry that re-enters `processing` does not wipe the
+          count an earlier attempt reported (and a column still at its default
+          never takes a NULL written back over it).
+      isTerminal(): bool
+
+  As everywhere else, `status`, `failure_reason` and `generated_count` are NOT
+  in $fillable, and the column defaults are mirrored in $attributes.
+
+11.3 AI service - POST /generate-questions
+
+  app/generation.py turns a page window into candidate items. The handler is a
+  sync `def` (like `/extract`): the one thing it does is a blocking HTTP call to
+  the provider, so FastAPI runs it in its threadpool rather than on the loop.
+
+  Request (validated by Pydantic, `GenerateQuestionsRequest`):
+
+      document_id, page_from, page_to, subject_id, topic_id,
+      count (1..20, default 5), difficulty, question_type, bloom_level
+
+  Grounding. `_load_pages` reads the text ITSELF out of `document_pages` for the
+  requested window, rather than trusting the caller to paste it in - the request
+  stays small and the source cannot be spoofed. If no page in the window has
+  text the call is refused with 422, so the model is never asked to answer from
+  its own knowledge. `_load_taxonomy` resolves the subject/topic NAMES from the
+  same database for the prompt.
+
+  The provider is env-driven and vendor-agnostic: LLM_PROVIDER, LLM_API_KEY,
+  LLM_BASE_URL, LLM_MODEL, LLM_TIMEOUT, LLM_INPUT_COST_PER_1K,
+  LLM_OUTPUT_COST_PER_1K (see ai-service/.env.example). Anything that speaks the
+  OpenAI chat-completions wire format works by pointing LLM_BASE_URL at it, so
+  the provider is a deployment choice rather than a code change.
+
+  Structured output. The call sets `response_format: {"type": "json_object"}` and
+  a system prompt that states the exact JSON shape and forbids outside knowledge.
+  The reply is still parsed defensively (a proxy may ignore the flag), then every
+  item is validated by `GeneratedQuestion`:
+
+      body, options (exactly 4, non-empty), correct_index (0..3),
+      explanation, difficulty, bloom_level|null, source_page
+
+  A malformed item is DROPPED, not fatal - the batch keeps whatever did validate
+  - and only a reply with nothing usable raises 502. A provider error, an
+  unreachable host and a missing key are all 502; text-free pages are 422.
+
+  Response:
+
+      {"provider": ..., "model": ...,
+       "usage": {"prompt_tokens","completion_tokens","total_tokens","cost_usd"},
+       "questions": [ ...validated items... ]}
+
+  `_price` computes `cost_usd` from the token counts and the per-1k prices, so
+  the backend can log spend without knowing the provider's price list.
+
+  ai-service/tests/test_generate.py covers it with the provider stubbed.
+
+11.4 Laravel side - queue, persist, log
+
+  App\Jobs\GenerateQuestionsJob
+      queued on the database driver, `$tries = 2`, `$timeout = 240`. Re-reads a
+      fresh() batch before working and hands it to GenerationService::run(); its
+      failed() hook routes through GenerationService::fail() so the last attempt
+      leaves a reason on the row.
+
+  App\Services\GenerationService
+      start(User $requester, array $params): QuestionGeneration
+          creates the batch row and dispatches the job, in one transaction, and
+          returns the row so the controller can answer 202 straight away.
+      run(QuestionGeneration)
+          moves the batch to `processing`, then posts to
+          config('services.ai.url') . '/generate-questions' with
+          Http::timeout(200)->acceptJson(). A refused call records `failed` with
+          the provider's own `detail` string.
+      persist()
+          in one transaction, writes each usable item with `origin = ai` and
+          `generation_id = <this batch>`, then immediately calls
+          Question::setReviewStatus(QuestionStatus::Pending) on it, creates the
+          linked ai_usage_logs row, and - after the commit - moves the batch to
+          `completed` with the count it actually stored.
+
+  Nothing the model writes is examinable. The item lands at `pending`, which is
+  NOT in the exam-selection pool (only `verified` is drawn, by
+  ExamService::selectQuestions), and the batch is only `completed` once those
+  rows are committed. An item that fails the boundary check in GenerationService
+  (body, four options, answer key 0..3) is skipped rather than stored.
+
+11.5 API (backend/routes/api.php, admin group)
+
+  POST   /api/admin/generations        queue a batch -> 202 + the batch row
+                                       middleware: throttle:ai-generate
+  GET    /api/admin/generations/{id}   poll a batch + its questions + usage
+
+  The limiter is registered in AppServiceProvider: 10/minute per admin, because
+  every call spends money with the provider. `GenerationController::store()`
+  authorizes `create` (App\Policies\QuestionGenerationPolicy - admin only) and
+  answers 202; `show()` loads document/subject/topic/questions/usage_logs.
+
+Supporting backend pieces
+  - App\Enums\QuestionType, App\Enums\QuestionGenerationStatus
+  - App\Models\QuestionGeneration, App\Models\AiUsageLog
+  - App\Http\Requests\Admin\GenerateQuestionsRequest
+  - App\Http\Resources\QuestionGenerationResource, AiUsageLogResource
+  - App\Http\Controllers\Admin\GenerationController
+  - QuestionGenerationFactory + AiUsageLogFactory, and the three migrations above
+
+11.6 Frontend
+
+  frontend/src/lib/generations.ts  the wire shape + the status / type
+                                   vocabularies, MAX_GENERATE_COUNT (20) and
+                                   isGenerationInFlight(status), mirroring
+                                   QuestionGenerationResource
+  frontend/src/components/ui/badge.tsx   QuestionGenerationStatusBadge
+  frontend/src/pages/admin/GenerateQuestionsPage.tsx
+      the "Generate" wizard - two steps on one page:
+        Configure  document (only `status=ready` docs, since only those carry
+                   page text), page range, subject/topic, count, difficulty, type
+                   and Bloom level, mirrored against GenerateQuestionsRequest
+                   with react-hook-form + zod
+        Review     polls GET /admin/generations/{id} while the batch is
+                   queued/processing, then renders each item in an editable card
+                   with Save to bank, Discard and Edit
+  frontend/src/App.tsx + admin-layout.tsx   /admin/generate route + nav entry
+
+  The verdicts reuse the ordinary question endpoints: Save to bank is `verify`,
+  Discard is `reject`, and Edit is a PATCH that leaves the item's review state
+  alone. Polling is a function of the batch's own status, not a timer, so a
+  finished batch stops asking.
+
+11.7 Feature tests (backend/tests/Feature/Admin/QuestionGenerationTest.php)
+
+  an admin can queue a generation (202 + the job pushed + a queued row)
+  a non admin cannot queue a generation
+  an unordered page window is rejected (422 on page_to)
+  the job saves drafted items as pending ai questions
+      (origin=ai, status=pending, generation_id set, and the ai_usage_logs row)
+  a refused call is recorded as a failed batch (with the provider's reason)
+  the preview returns the batch and its questions
+
+
+12. POST-PHASE-6 WORK  (COMP 018 + COMP 016 deliverables)
 --------------------------------------------------------------------------------
 
 Added on top of the Phase 0-6 build to satisfy the two graded final-project
-rubrics. Both are COMPLETE. (Deliberately-unbuilt items remain in section 16.)
+rubrics. Both are COMPLETE. (Deliberately-unbuilt items remain in section 17.)
 
 COMP 018 - Database Administration                              [COMPLETE]
   Row Level Security on the candidate-owned tables (exam_attempts,
   attempt_answers, study_goals), the middleware that publishes the caller's
   identity to Postgres each request, and proven backup + restore scripts. The
   full defense pack is docs/DATABASE_ADMINISTRATION.md; the in-repo summary is
-  section 15 below.
+  section 16 below.
 
 COMP 016 - Web Development                                      [COMPLETE]
   A defense pack that traces the MVC request lifecycle, the API design contract,
   the security posture (CSRF / XSS / SQL injection / auth roles), validation and
   mass assignment, and the deployment / environment matrix. The full document is
-  docs/WEB_DEVELOPMENT.md; the in-repo summary is section 18 below.
+  docs/WEB_DEVELOPMENT.md; the in-repo summary is section 19 below.
 
 Neither rubric changed the running application's behaviour: RLS is inert under
 the local owner role, and the COMP 016 document records decisions already in the
-code. Section 12 carries the verification runs behind both.
+code. Section 13 carries the verification runs behind both.
 
 
-12. CURRENT VERIFICATION STATUS  (re-run 2026-12-21)
+13. CURRENT VERIFICATION STATUS  (re-run 2026-12-21)
 --------------------------------------------------------------------------------
 
   cd backend  &&  php artisan test
-      148 passed (679 assertions)
+      154 passed (705 assertions)
 
   cd ai-service  &&  .\.venv\Scripts\python.exe -m pytest -q
-      7 passed (2 pre-existing deprecation warnings)
+      14 passed (2 pre-existing deprecation warnings)
 
   cd frontend  &&  npm run build
       PASSES - tsc -b + vite build, clean
 
   cd frontend  &&  npm run lint
-      0 errors, 12 warnings (all pre-existing categories)
+      0 errors, 13 warnings (all pre-existing categories)
 
   cd frontend  &&  npm run check:contrast
       PASSED - WCAG AA over every token pair, both modes
 
 Database administration (COMP 018) - all four run green against the Docker
-Postgres (see section 15 and docs/DATABASE_ADMINISTRATION.md for the capture):
+Postgres (see section 16 and docs/DATABASE_ADMINISTRATION.md for the capture):
 
   php artisan migrate / migrate:status
       Row-level-security migration ran (batch 3). pg_policies shows the three
@@ -814,7 +1010,7 @@ Not re-run this round (run before a demo, against the Docker Postgres):
       3 documents).
 
 
-13. BACKEND TEST INVENTORY
+14. BACKEND TEST INVENTORY
 --------------------------------------------------------------------------------
 
   tests/Feature/Auth/AuthenticationTest.php
@@ -829,13 +1025,14 @@ Not re-run this round (run before a demo, against the Docker Postgres):
   tests/Feature/Admin/SubjectTaxonomyTest.php
   tests/Feature/Admin/QuestionManagementTest.php
   tests/Feature/Admin/DocumentManagementTest.php
+  tests/Feature/Admin/QuestionGenerationTest.php
   tests/Feature/Exam/ExamCatalogueTest.php
   tests/Feature/Exam/ExamAttemptTest.php
   tests/Feature/Student/DashboardTest.php
   tests/Unit/DssServiceTest.php
 
 
-14. HOW TO RUN AND TEST
+15. HOW TO RUN AND TEST
 --------------------------------------------------------------------------------
 
 Database
@@ -860,6 +1057,7 @@ Frontend
 
 AI service
   cd ai-service
+  copy .env.example .env            # then set LLM_API_KEY for question drafting
   .\.venv\Scripts\python -m uvicorn app.main:app --port 8001
   .\.venv\Scripts\python -m pytest -q
 
@@ -867,7 +1065,7 @@ AI service
   none of the packages installed, so always run through .\.venv\Scripts\python.
 
 
-15. DATABASE ADMINISTRATION (COMP 018)
+16. DATABASE ADMINISTRATION (COMP 018)
 --------------------------------------------------------------------------------
 
   Added for the COMP 018 Database Administration final project. The full
@@ -925,7 +1123,7 @@ AI service
   in the defense doc (section 9), one question per rubric row.
 
 
-16. KNOWN GAPS AND NEXT STEPS
+17. KNOWN GAPS AND NEXT STEPS
 --------------------------------------------------------------------------------
 
   Deliberately not built yet:
@@ -941,26 +1139,30 @@ AI service
     is the missing step.
   - pgvector is installed and the AI service can reach the database, but nothing
     is embedded yet. No RAG, no semantic search.
-  - Questions can be authored with origin=ai but nothing writes that value:
-    authoring is manual only, and there is no generated-question review flow.
   - Practice reminders / notifications (weekly goal nudges) are not built.
-  - No scheduled command to re-drive documents stuck in `processing`.
+  - No scheduled command to re-drive documents stuck in `processing` (or a
+    drafting batch stuck in `queued`).
 
-  Suggested next phase: RAG question generation - embed `document_pages` with
-  pgvector, retrieve passages for a chosen topic, generate candidate questions
-  with the AI service, and land them in the existing draft -> pending -> verified
-  review flow as origin=ai.
+  Suggested next phase: RAG question generation. The drafting pipeline now exists
+  (section 11) and lands items in the pending -> verified flow as origin=ai, but
+  it grounds on the RAW page window. The upgrade is to embed `document_pages`
+  with pgvector, retrieve the passages most relevant to the chosen topic instead
+  of the whole window, and feed those - plus the subject/topic classifier the
+  auto-suggest gap above is waiting on.
 
 
-17. NOTES FOR WHOEVER PICKS THIS UP
+18. NOTES FOR WHOEVER PICKS THIS UP
 --------------------------------------------------------------------------------
 
   - Tests run on SQLite :memory: (backend/phpunit.xml), so anything Postgres-only
     is driver-guarded in the migration/lookup. The Postgres path is validated by
     migrate:fresh --seed against the real database.
   - The queue is the database driver. `php artisan queue:work` must be running or
-    an uploaded PDF will sit at `uploaded` forever - which looks like a bug in the
-    pipeline but is not one.
+    an uploaded PDF will sit at `uploaded` and an AI drafting batch at `queued`
+    forever - which looks like a bug in each pipeline but is not one.
+  - AI drafting needs an LLM key. Set LLM_API_KEY (and, if not using OpenAI
+    defaults, LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL) in ai-service/.env; without
+    one a batch fails with "No LLM API key is configured." See .env.example.
   - Uploaded PDFs live on the private disk (storage/app/private/documents), which
     is why preview and download are controller actions rather than public URLs.
   - Frontend design tokens come only from src/styles/tokens.css. Chart.js colours
@@ -974,10 +1176,12 @@ AI service
     is not FORCEd. If you ever test RLS by hand, connect as a non-owner role
     (scripts/db/rls-demo.ps1 creates let_app for exactly this) or you will see
     every row and think the policies are broken.
-  - There is no git repository initialised in the workspace yet.
+  - The workspace is a git repository with an `origin` remote (PUPLet on GitHub).
+    Run git commands from the repo root; the Laravel app is under backend/ and the
+    SPA under frontend/.
 
 
-18. WEB DEVELOPMENT (COMP 016) DEFENSE PACK
+19. WEB DEVELOPMENT (COMP 016) DEFENSE PACK
 --------------------------------------------------------------------------------
 
   docs/WEB_DEVELOPMENT.md maps the project to the COMP 016 Web Development
@@ -985,7 +1189,7 @@ AI service
   -> model -> JSON resource -> React), the API design and status-code contract,
   security (CSRF, XSS, SQL injection, auth roles) with code pointers, validation
   and mass-assignment evidence, and the deployment / environment matrix for the
-  Laravel app. It complements the database pack (section 15) rather than
+  Laravel app. It complements the database pack (section 16) rather than
   repeating it.
 
   One honest caveat recorded there: laravel/pint (PSR-12) is installed but not

@@ -42,7 +42,9 @@ return [
     |
     | The FastAPI side of the PDF pipeline. Laravel owns the schema and posts
     | each uploaded PDF to `{url}/extract`, which answers with the per-page
-    | text that App\Services\DocumentService then persists.
+    | text that App\Services\DocumentService then persists. The same service
+    | exposes `{url}/generate-questions`, which App\Services\GenerationService
+    | calls to draft items grounded on those pages.
     |
     */
 

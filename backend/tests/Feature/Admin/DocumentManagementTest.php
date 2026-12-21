@@ -380,6 +380,9 @@ class DocumentManagementTest extends TestCase
     public function test_extraction_stores_pages_and_marks_the_document_ready(): void
     {
         Storage::fake('local');
+        // Extraction now queues an embed job on success; that is not what this
+        // test is about, so the queue is faked to keep the run narrow.
+        Queue::fake();
         Http::fake([
             '*/extract' => Http::response([
                 'page_count' => 2,
@@ -423,6 +426,9 @@ class DocumentManagementTest extends TestCase
     public function test_re_extraction_replaces_pages_rather_than_duplicating_them(): void
     {
         Storage::fake('local');
+        // Extraction now queues an embed job on success; that is not what this
+        // test is about, so the queue is faked to keep the run narrow.
+        Queue::fake();
         Http::fake([
             '*/extract' => Http::response([
                 'page_count' => 1,
@@ -443,6 +449,9 @@ class DocumentManagementTest extends TestCase
     public function test_extraction_suggests_a_subject_without_overwriting_the_real_one(): void
     {
         Storage::fake('local');
+        // Extraction now queues an embed job on success; that is not what this
+        // test is about, so the queue is faked to keep the run narrow.
+        Queue::fake();
         Http::fake([
             '*/extract' => Http::response([
                 'page_count' => 1,

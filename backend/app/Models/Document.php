@@ -106,6 +106,19 @@ class Document extends Model
         return $this->hasMany(DocumentEvent::class)->latest('id');
     }
 
+    /**
+     * The retrievable passages the study assistant searches.
+     *
+     * Written by the AI service, ordered here the way they read: page first, then
+     * position within the page.
+     *
+     * @return HasMany<DocumentChunk, $this>
+     */
+    public function chunks(): HasMany
+    {
+        return $this->hasMany(DocumentChunk::class)->orderBy('page_number')->orderBy('chunk_index');
+    }
+
     public function isReady(): bool
     {
         return $this->status === DocumentStatus::Ready;

@@ -11,6 +11,7 @@ import {
   Users as UsersIcon,
   X,
 } from "lucide-react";
+import { AiReviewControl } from "@/components/admin/ai-review";
 import { DocumentStatusBadge, DifficultyBadge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -236,8 +237,14 @@ function AdminDashboardPage() {
                           </p>
                         </div>
 
-                        <span className="flex shrink-0 items-center gap-2">
+                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                           <DifficultyBadge difficulty={question.difficulty} />
+                          <AiReviewControl
+                            question={question}
+                            onSettled={() => {
+                              void queryClient.invalidateQueries({ queryKey: ["admin"] });
+                            }}
+                          />
                           <Button
                             variant="outline"
                             size="xs"

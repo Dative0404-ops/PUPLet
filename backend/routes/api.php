@@ -1,9 +1,15 @@
 <?php
 
+use App\Http\Controllers\Admin\AiMonitorController as AdminAiMonitorController;
 use App\Http\Controllers\Admin\DocumentController as AdminDocumentController;
+use App\Http\Controllers\Admin\GenerationController as AdminGenerationController;
 use App\Http\Controllers\Admin\QuestionController as AdminQuestionController;
+use App\Http\Controllers\Admin\QuestionReportController as AdminQuestionReportController;
+use App\Http\Controllers\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Admin\SettingController as AdminSettingController;
 use App\Http\Controllers\Admin\SubjectController as AdminSubjectController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Admin\VerificationController as AdminVerificationController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -14,6 +20,8 @@ use App\Http\Controllers\Exam\ExamAttemptController;
 use App\Http\Controllers\Exam\ExamController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\DashboardController;
+use App\Http\Controllers\Student\StudyAssistantController;
+use App\Http\Controllers\Student\StudyDocumentController;
 use App\Http\Resources\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -119,6 +127,52 @@ Route::middleware(['auth:sanctum', 'suspended'])->prefix('admin')->group(functio
     Route::get('/documents/{document}', [AdminDocumentController::class, 'show']);
     Route::patch('/documents/{document}', [AdminDocumentController::class, 'update']);
     Route::delete('/documents/{document}', [AdminDocumentController::class, 'destroy']);
+
+    // AI question drafting. A batch is queued and polled; the items it produces
+    // land in the bank as `pending` and are then saved or discarded through the
+    // ordinary question review endpoints, so an item never reaches an exam
+    // without a person signing it off. Rate-limited because every call spends
+    // money with the provider.
+    Route::post('/generations', [AdminGenerationController::class, 'store'])
+        ->middleware(['ensure.ai-budget', 'throttle:ai-generate']);
+    Route::get('/generations/{generation}', [AdminGenerationController::class, 'show']);
+
+    // AI verification. One question is checked at a time, queued and polled the
+    // same way a drafting batch is. The verdict is advisory: it is shown beside
+    // the manual Approve/Reject buttons and never moves the item into the
+    // examinable pool on its own. Rate-limited because every call spends money
+    // with the provider.
+    Route::post('/questions/{question}/verifications', [AdminVerificationController::class, 'store'])
+        ->middleware(['ensure.ai-budget', 'throttle:ai-verify']);
+    Route::get('/verifications/{verification}', [AdminVerificationController::class, 'show']);
+
+    // Reported questions — the moderation queue. A report is filed against one
+    // question; the queue is authorised by App\Policies\QuestionReportPolicy and
+    // triaged by resolving or dismissing it, never deleted, so the record of who
+    // looked at it survives.
+    Route::get('/question-reports', [AdminQuestionReportController::class, 'index']);
+    Route::post('/question-reports/{report}/resolve', [AdminQuestionReportController::class, 'resolve']);
+    Route::post('/question-reports/{report}/dismiss', [AdminQuestionReportController::class, 'dismiss']);
+
+    // Editable platform settings. The registry lives in App\Services\SettingService;
+    // every value here is wired to real behaviour (registration, the exam pass
+    // mark, the AI spend cap, the flag escalation threshold).
+    Route::get('/settings', [AdminSettingController::class, 'index']);
+    Route::patch('/settings', [AdminSettingController::class, 'update']);
+
+    // Performance and provenance reporting. The three `.csv` routes hand a
+    // download back to the browser; `print` returns a self-contained HTML page
+    // the admin saves as PDF from the browser's print dialog. Reading any of
+    // them is gated by the `view-admin-reports` gate.
+    Route::get('/reports', [AdminReportController::class, 'index']);
+    Route::get('/reports/print', [AdminReportController::class, 'print']);
+    Route::get('/reports/exam-records.csv', [AdminReportController::class, 'examRecords']);
+    Route::get('/reports/performance.csv', [AdminReportController::class, 'performance']);
+    Route::get('/reports/question-bank.csv', [AdminReportController::class, 'questionBank']);
+
+    // What the AI has cost. Read-only spend and failure figures, gated by the
+    // `view-ai-monitor` gate.
+    Route::get('/ai-monitor', [AdminAiMonitorController::class, 'index']);
 });
 
 /*
@@ -163,4 +217,32 @@ Route::middleware(['auth:sanctum', 'suspended'])->group(function () {
 
     Route::get('/study-goal', [DashboardController::class, 'studyGoal']);
     Route::put('/study-goal', [DashboardController::class, 'updateStudyGoal']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Study assistant
+|--------------------------------------------------------------------------
+|
+| The RAG chat. `sources` is what the scope picker is filled from — the ready
+| documents and the subjects they belong to; retrieval is grounded on nothing
+| else. A chat is private to the candidate who opened it, authorised by
+| App\Policies\ConversationPolicy. The turn itself streams, so it is
+| rate-limited per candidate (`throttle:ai-chat`) like the other AI routes,
+| because every turn spends money with the provider. `documents/{document}/
+| preview` is the same read the admin preview performs, granted to a student
+| for a ready document by App\Policies\DocumentPolicy::view — it is what lets a
+| citation chip open the page it points at.
+|
+*/
+Route::middleware(['auth:sanctum', 'suspended'])->prefix('study')->group(function () {
+    Route::get('/sources', [StudyAssistantController::class, 'sources']);
+
+    Route::get('/conversations', [StudyAssistantController::class, 'index']);
+    Route::get('/conversations/{conversation}', [StudyAssistantController::class, 'show']);
+
+    Route::post('/chat', [StudyAssistantController::class, 'chat'])
+        ->middleware('throttle:ai-chat');
+
+    Route::get('/documents/{document}/preview', [StudyDocumentController::class, 'preview']);
 });

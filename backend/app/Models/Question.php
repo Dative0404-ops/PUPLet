@@ -5,12 +5,14 @@ namespace App\Models;
 use App\Enums\BloomLevel;
 use App\Enums\Difficulty;
 use App\Enums\QuestionOrigin;
+use App\Enums\QuestionReportStatus;
 use App\Enums\QuestionStatus;
 use Database\Factories\QuestionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Question extends Model
 {
@@ -40,6 +42,9 @@ class Question extends Model
         'source_document_id',
         'source_page',
         'origin',
+        // Which AI batch drafted this item, if one did. Provenance, like
+        // `origin` and `source_document_id`: not a privilege.
+        'generation_id',
     ];
 
     /**
@@ -91,6 +96,16 @@ class Question extends Model
         return $this->belongsTo(Document::class, 'source_document_id');
     }
 
+    /**
+     * The AI batch this item was drafted by, if any.
+     *
+     * @return BelongsTo<QuestionGeneration, $this>
+     */
+    public function generation(): BelongsTo
+    {
+        return $this->belongsTo(QuestionGeneration::class, 'generation_id');
+    }
+
     /** @return BelongsTo<User, $this> */
     public function verifier(): BelongsTo
     {
@@ -101,6 +116,53 @@ class Question extends Model
     public function attemptAnswers(): HasMany
     {
         return $this->hasMany(AttemptAnswer::class);
+    }
+
+    /**
+     * Every AI review this item has been given, newest first.
+     *
+     * @return HasMany<QuestionVerification, $this>
+     */
+    public function verifications(): HasMany
+    {
+        return $this->hasMany(QuestionVerification::class)->orderByDesc('id');
+    }
+
+    /**
+     * The latest AI review, for the queue and the bank list.
+     *
+     * A reviewer reads one verdict beside the Approve/Reject buttons, not the
+     * history, so the surfaces eager-load this single row rather than the whole
+     * collection.
+     *
+     * @return HasOne<QuestionVerification, $this>
+     */
+    public function latestVerification(): HasOne
+    {
+        return $this->hasOne(QuestionVerification::class)->latestOfMany();
+    }
+
+    /**
+     * Every concern raised against this item, newest first.
+     *
+     * @return HasMany<QuestionReport, $this>
+     */
+    public function reports(): HasMany
+    {
+        return $this->hasMany(QuestionReport::class)->orderByDesc('id');
+    }
+
+    /**
+     * The reports still awaiting a moderator, newest first.
+     *
+     * The moderation queue counts these per question, so the relationship is
+     * eager-loaded with a count rather than the whole history.
+     *
+     * @return HasMany<QuestionReport, $this>
+     */
+    public function openReports(): HasMany
+    {
+        return $this->hasMany(QuestionReport::class)->where('status', QuestionReportStatus::Open->value);
     }
 
     /**

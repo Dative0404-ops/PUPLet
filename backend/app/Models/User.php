@@ -77,9 +77,20 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(ExamAttempt::class);
     }
 
+    /** @return HasMany<Conversation, $this> */
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === Role::Admin;
+    }
+
+    public function isStudent(): bool
+    {
+        return $this->role === Role::Student;
     }
 
     public function isSuspended(): bool

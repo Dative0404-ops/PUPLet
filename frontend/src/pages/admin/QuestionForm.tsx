@@ -538,3 +538,10 @@ function QuestionFormModal({
 }
 
 export default QuestionFormModal;
+
+/**
+ * Exported so the AI generation preview can render the same labelled controls
+ * this form uses, rather than growing a second, drifting copy of them.
+ */
+export { SelectField, TextAreaField };
+export type { Option };

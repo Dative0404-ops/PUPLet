@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Outlet } from "react-router-dom"
-import { ClipboardList, FileText, LayoutDashboard, Layers, Menu, PanelLeft, Settings, Users } from "lucide-react"
+import { Activity, BarChart3, ClipboardList, FileText, LayoutDashboard, Layers, Menu, PanelLeft, Settings, Sparkles, Users } from "lucide-react"
 import { cn } from "cn"
 import { Brand } from "@/components/layout/brand"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
@@ -14,8 +14,11 @@ const ADMIN_NAV: SidebarItem[] = [
   { label: "Dashboard", to: "/admin", icon: <LayoutDashboard />, end: true },
   { label: "Questions", to: "/admin/questions", icon: <ClipboardList /> },
   { label: "Documents", to: "/admin/documents", icon: <FileText /> },
+  { label: "Generate", to: "/admin/generate", icon: <Sparkles /> },
   { label: "Subjects", to: "/admin/subjects", icon: <Layers /> },
   { label: "Users", to: "/admin/users", icon: <Users /> },
+  { label: "Reports", to: "/admin/reports", icon: <BarChart3 /> },
+  { label: "AI monitor", to: "/admin/ai-monitor", icon: <Activity /> },
   { label: "Settings", to: "/admin/settings", icon: <Settings /> },
 ]
 

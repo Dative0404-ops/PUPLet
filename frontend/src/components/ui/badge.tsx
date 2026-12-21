@@ -5,8 +5,23 @@ import { DOCUMENT_STATUS_DESCRIPTION, DOCUMENT_STATUS_LABEL } from "@/lib/docume
 import type { DocumentStatus } from "@/lib/documents"
 import { ATTEMPT_STATUS_LABEL, EXAM_MODE_LABEL } from "@/lib/exams"
 import type { AttemptStatus, ExamMode } from "@/lib/exams"
+import {
+  QUESTION_GENERATION_STATUS_DESCRIPTION,
+  QUESTION_GENERATION_STATUS_LABEL,
+} from "@/lib/generations"
+import type { QuestionGenerationStatus } from "@/lib/generations"
 import { DIFFICULTY_LABEL, STATUS_LABEL } from "@/lib/questions"
 import type { Difficulty, QuestionStatus } from "@/lib/questions"
+import {
+  REPORT_STATUS_DESCRIPTION,
+  REPORT_STATUS_LABEL,
+} from "@/lib/question-reports"
+import type { QuestionReportStatus } from "@/lib/question-reports"
+import {
+  QUESTION_VERIFICATION_STATUS_DESCRIPTION,
+  QUESTION_VERIFICATION_STATUS_LABEL,
+} from "@/lib/verifications"
+import type { QuestionVerificationStatus } from "@/lib/verifications"
 
 /**
  * Every variant is a soft fill + a matching strong text colour, both taken from
@@ -169,6 +184,118 @@ export function DocumentStatusBadge({
       title={DOCUMENT_STATUS_DESCRIPTION[status]}
     >
       {DOCUMENT_STATUS_LABEL[status]}
+    </Badge>
+  )
+}
+
+/** The status vocabulary belongs to the API, so it lives in `@/lib/generations`. */
+export type { QuestionGenerationStatus }
+
+const QUESTION_GENERATION_STATUS_VARIANT: Record<
+  QuestionGenerationStatus,
+  VariantProps<typeof badgeVariants>["variant"]
+> = {
+  queued: "neutral",
+  processing: "info",
+  completed: "success",
+  failed: "danger",
+}
+
+/**
+ * Where a drafting batch is in the pipeline.
+ *
+ * Same shape as `DocumentStatusBadge`, because from the reviewer's side the two
+ * pipelines read the identical way: queued, working, done, or failed.
+ */
+export function QuestionGenerationStatusBadge({
+  status,
+  className,
+}: {
+  status: QuestionGenerationStatus
+  className?: string
+}) {
+  return (
+    <Badge
+      variant={QUESTION_GENERATION_STATUS_VARIANT[status]}
+      className={className}
+      title={QUESTION_GENERATION_STATUS_DESCRIPTION[status]}
+    >
+      {QUESTION_GENERATION_STATUS_LABEL[status]}
+    </Badge>
+  )
+}
+
+/** The status vocabulary belongs to the API, so it lives in `@/lib/verifications`. */
+export type { QuestionVerificationStatus }
+
+const QUESTION_VERIFICATION_STATUS_VARIANT: Record<
+  QuestionVerificationStatus,
+  VariantProps<typeof badgeVariants>["variant"]
+> = {
+  queued: "neutral",
+  processing: "info",
+  completed: "success",
+  failed: "danger",
+}
+
+/**
+ * Where an AI review of a question sits.
+ *
+ * A fourth pipeline reading the same way as the rest — queued, working, done,
+ * or failed — so a reviewer already knows the vocabulary. The verdict is
+ * advisory, so a `completed` badge here never stands in for the manual
+ * Approve/Reject beside it.
+ */
+export function QuestionVerificationStatusBadge({
+  status,
+  className,
+}: {
+  status: QuestionVerificationStatus
+  className?: string
+}) {
+  return (
+    <Badge
+      variant={QUESTION_VERIFICATION_STATUS_VARIANT[status]}
+      className={className}
+      title={QUESTION_VERIFICATION_STATUS_DESCRIPTION[status]}
+    >
+      {QUESTION_VERIFICATION_STATUS_LABEL[status]}
+    </Badge>
+  )
+}
+
+/** The status vocabulary belongs to the API, so it lives in `@/lib/question-reports`. */
+export type { QuestionReportStatus }
+
+const QUESTION_REPORT_STATUS_VARIANT: Record<
+  QuestionReportStatus,
+  VariantProps<typeof badgeVariants>["variant"]
+> = {
+  open: "warning",
+  resolved: "success",
+  dismissed: "neutral",
+}
+
+/**
+ * Where a report sits in the moderation queue.
+ *
+ * `open` is the one a moderator has work for, so it carries the warning tone and
+ * the settled states read quieter — resolved as done, dismissed as neutral.
+ */
+export function QuestionReportStatusBadge({
+  status,
+  className,
+}: {
+  status: QuestionReportStatus
+  className?: string
+}) {
+  return (
+    <Badge
+      variant={QUESTION_REPORT_STATUS_VARIANT[status]}
+      className={className}
+      title={REPORT_STATUS_DESCRIPTION[status]}
+    >
+      {REPORT_STATUS_LABEL[status]}
     </Badge>
   )
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ApplyRowLevelSecurityContext;
+use App\Http\Middleware\EnsureAiBudgetAvailable;
 use App\Http\Middleware\EnsureUserIsNotSuspended;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -32,6 +33,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // Applied to signed-in routes only, so a suspended account can still
             // register, log in and log out.
             'suspended' => EnsureUserIsNotSuspended::class,
+            // Guards the three routes that spend with the AI provider against the
+            // month-to-date cap set in Settings.
+            'ensure.ai-budget' => EnsureAiBudgetAvailable::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -33,7 +33,7 @@ class QuestionService
     public function paginate(array $filters): LengthAwarePaginator
     {
         return Question::query()
-            ->with(['subject', 'topic'])
+            ->with(['subject', 'topic', 'latestVerification'])
             ->when(
                 filled($filters['subject'] ?? null),
                 fn (Builder $query) => $query->where('subject_id', $filters['subject']),

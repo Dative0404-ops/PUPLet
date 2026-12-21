@@ -6,6 +6,7 @@
  * pills all have to agree on the same five statuses. Keep this file in step
  * with `App\Http\Resources\QuestionResource`.
  */
+import type { QuestionVerification } from "@/lib/verifications";
 
 /** How hard a reviewer judged an item to be. Never null — every item is rated. */
 export type Difficulty = "easy" | "medium" | "hard";
@@ -76,11 +77,24 @@ export type AdminQuestion = {
   topic_id: number | null;
   source_document_id: number | null;
   source_page: number | null;
+  /** The AI batch that drafted this item, if one did. */
+  generation_id: number | null;
   verified_by: number | null;
   verified_at: string | null;
   archived_at: string | null;
   subject?: QuestionSubject;
   topic?: Topic;
+  /**
+   * The latest AI verdict, present only when the caller eager-loads it — the
+   * bank list does, so the row can show it beside the manual review buttons.
+   */
+  verification?: QuestionVerification | null;
+  /**
+   * How many reports are still open against this item, present only when the
+   * response attaches the count — the moderation queue does, so a row can call
+   * out an escalated question.
+   */
+  open_reports_count?: number;
   created_at: string;
   updated_at: string;
 };

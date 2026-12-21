@@ -1,141 +1,254 @@
-import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { FileText, ListChecks, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RotateCcw, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { LinkButton } from "@/components/ui/link-button";
+import { FormAlert } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiFetch } from "@/lib/api";
-import type { AdminDocument } from "@/lib/documents";
+import { toast } from "@/components/ui/toast";
+import { ApiError, apiFetch, jsonRequest } from "@/lib/api";
+import { groupSettings } from "@/lib/admin-settings";
+import type { Setting, SettingsPayload, SettingValues } from "@/lib/admin-settings";
 
-/** Laravel's paginated resource collection — only `meta.total` is read here. */
-type Paginated<T> = {
-  data: T[];
-  meta: { total: number };
+/** An edit in progress. Numbers and strings stay text until the save casts them. */
+type DraftValue = string | boolean;
+
+/** A short blurb for each card, keyed by the group the registry declares. */
+const GROUP_DESCRIPTION: Record<string, string> = {
+  Access: "Who is allowed to create an account.",
+  Exams: "Defaults applied when a candidate starts a sitting.",
+  AI: "Spend limits on the AI generation, verification and chat features.",
+  Moderation: "How the moderation queue flags repeatedly reported questions.",
 };
 
-/** One enforced rule: a label and the value the API applies for it. */
-function SettingRow({ label, children }: { label: string; children: ReactNode }) {
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) return "You do not have permission to change these settings.";
+    if (error.status === 429) return "Too many requests. Please wait a moment and try again.";
+    // A 422 attaches one message per setting key; show the first rather than the
+    // generic "The data was invalid."
+    const first = Object.values(error.errors)[0]?.[0];
+    return first ?? error.message;
+  }
+  return "Something went wrong. Please try again.";
+}
+
+/** The default, rendered the way the control presents it. */
+function defaultLabel(setting: Setting): string {
+  if (setting.type === "bool") return setting.default ? "on" : "off";
+  return String(setting.default);
+}
+
+/** The value a control should show: the pending edit, or the stored one. */
+function controlValue(draft: Record<string, DraftValue>, setting: Setting): DraftValue {
+  const edited = draft[setting.key];
+  if (edited !== undefined) return edited;
+  return setting.type === "bool" ? setting.value === true : String(setting.value);
+}
+
+/** Whether a control's value differs from what the server holds. */
+function isDirty(setting: Setting, value: DraftValue): boolean {
+  if (setting.type === "bool") return Boolean(value) !== Boolean(setting.value);
+  return String(value) !== String(setting.value);
+}
+
+/** Cast a control's value to the type the setting declares, for the payload. */
+function cast(setting: Setting, value: DraftValue): boolean | number | string {
+  switch (setting.type) {
+    case "bool":
+      return Boolean(value);
+    case "int":
+      return Number.parseInt(String(value), 10);
+    case "float":
+      return Number.parseFloat(String(value));
+    default:
+      return String(value);
+  }
+}
+
+/** One editable setting: a labelled control plus the copy that explains it. */
+function SettingField({
+  setting,
+  value,
+  disabled,
+  onChange,
+}: {
+  setting: Setting;
+  value: DraftValue;
+  disabled: boolean;
+  onChange: (value: DraftValue) => void;
+}) {
+  const id = `setting-${setting.key}`;
+
+  if (setting.type === "bool") {
+    return (
+      <div className="flex items-start gap-3 rounded-lg border border-border p-3">
+        <input
+          id={id}
+          type="checkbox"
+          className="mt-0.5 size-4 shrink-0 rounded border-border-strong accent-primary"
+          checked={value === true}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <label htmlFor={id} className="min-w-0 space-y-1 select-none">
+          <span className="block text-sm font-medium">{setting.label}</span>
+          <span className="block text-xs text-muted-foreground text-pretty">
+            {setting.description}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            Default: {defaultLabel(setting)}
+          </span>
+        </label>
+      </div>
+    );
+  }
+
   return (
-    <div className="grid gap-1 border-b border-border py-3 first:pt-0 last:border-0 last:pb-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
-      <dt className="text-sm font-medium">{label}</dt>
-      <dd className="text-sm text-muted-foreground text-pretty">{children}</dd>
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{setting.label}</Label>
+      <Input
+        id={id}
+        type={setting.type === "string" ? "text" : "number"}
+        inputMode={setting.type === "string" ? undefined : "decimal"}
+        step={setting.type === "float" ? "0.01" : undefined}
+        value={String(value)}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <p className="text-xs text-muted-foreground text-pretty">{setting.description}</p>
+      <p className="text-xs text-muted-foreground">Default: {defaultLabel(setting)}</p>
     </div>
   );
 }
 
 /**
- * A read-only reference for the platform's fixed behaviour.
+ * The platform settings editor.
  *
- * There is no settings API in this build — the exam and account rules below are
- * enforced in the backend (see the exam service, the policies and the auth
- * middleware), so this screen documents what the API does rather than pretending
- * to be a control panel. The one live figure is the document count, which is
- * read from the real library endpoint.
+ * The registry is the API's (`SettingService::DEFINITIONS`), so this screen
+ * renders whatever it is handed — one card per group, one control per type —
+ * rather than owning a list of keys. Only the changed settings are sent, as the
+ * flat dotted keys the endpoint expects, and every value here is wired to real
+ * behaviour server-side: the registration gate, the default exam pass mark, the
+ * AI spend cap and the moderation escalation threshold.
  */
 function SettingsPage() {
-  const documentsQuery = useQuery({
-    queryKey: ["admin", "documents", "count"],
-    queryFn: () => apiFetch<Paginated<AdminDocument>>("/admin/documents"),
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<Record<string, DraftValue>>({});
+  const [banner, setBanner] = useState<string | null>(null);
+
+  const settingsQuery = useQuery({
+    queryKey: ["admin", "settings"],
+    queryFn: () => apiFetch<SettingsPayload>("/admin/settings"),
   });
+
+  const save = useMutation({
+    mutationFn: (values: SettingValues) =>
+      jsonRequest<SettingsPayload>("/admin/settings", "PATCH", values),
+    onSuccess: (payload) => {
+      setBanner(null);
+      setDraft({});
+      // The response is the registry re-read, so seeding it in avoids a refetch.
+      queryClient.setQueryData(["admin", "settings"], payload);
+      toast.success("Settings saved.");
+    },
+    onError: (error) => setBanner(errorMessage(error)),
+  });
+
+  const settings = settingsQuery.data?.data ?? [];
+  const groups = groupSettings(settings);
+
+  /** Record an edit, dropping it again when it matches the stored value. */
+  const edit = (setting: Setting, value: DraftValue) => {
+    setDraft((current) => {
+      const next = { ...current };
+      if (isDirty(setting, value)) next[setting.key] = value;
+      else delete next[setting.key];
+      return next;
+    });
+  };
+
+  const dirtyCount = Object.keys(draft).length;
+
+  const submit = () => {
+    const changes: SettingValues = {};
+
+    for (const setting of settings) {
+      if (draft[setting.key] === undefined) continue;
+      changes[setting.key] = cast(setting, draft[setting.key]);
+    }
+
+    save.mutate(changes);
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Exam defaults, verification rules and the source document library."
+        description="Platform behaviour that can be changed without a deploy. Every value here takes effect immediately."
         breadcrumbs={[{ label: "Dashboard", to: "/admin" }, { label: "Settings" }]}
+        actions={
+          <>
+            <Button
+              variant="outline"
+              disabled={dirtyCount === 0 || save.isPending}
+              onClick={() => setDraft({})}
+            >
+              <RotateCcw aria-hidden="true" />
+              Discard
+            </Button>
+            <Button disabled={dirtyCount === 0 || save.isPending} onClick={submit}>
+              <Save aria-hidden="true" />
+              {save.isPending ? "Saving…" : "Save changes"}
+            </Button>
+          </>
+        }
       />
 
-      <p className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-xs text-muted-foreground">
-        Read-only. These values are fixed in the API for this build.
-      </p>
+      {banner && <FormAlert>{banner}</FormAlert>}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ListChecks aria-hidden="true" className="size-4 text-primary-text" />
-              Exam delivery
-            </CardTitle>
-            <CardDescription>How every sitting is assembled and marked.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <dl>
-              <SettingRow label="Pass mark">75% by default, configurable per blueprint.</SettingRow>
-              <SettingRow label="Randomisation">
-                Question order and answer choices are shuffled for every sitting.
-              </SettingRow>
-              <SettingRow label="Timer">
-                Timed sittings carry a server-side deadline; a sitting past it is auto-submitted.
-              </SettingRow>
-              <SettingRow label="Areas">
-                General Education, Professional Education and the Major area — the three parts of the
-                LET.
-              </SettingRow>
-            </dl>
-          </CardContent>
-        </Card>
+      {settingsQuery.isError && <FormAlert>{errorMessage(settingsQuery.error)}</FormAlert>}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldCheck aria-hidden="true" className="size-4 text-primary-text" />
-              Accounts &amp; verification
-            </CardTitle>
-            <CardDescription>The rules guarding access to the review features.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <dl>
-              <SettingRow label="Email check">
-                A confirmed address is required before starting a practice drill or a mock board
-                exam.
-              </SettingRow>
-              <SettingRow label="Rate limits">
-                Every authentication route, password reset included, is throttled.
-              </SettingRow>
-              <SettingRow label="Roles">
-                Student and admin. Privilege fields are never mass assignable.
-              </SettingRow>
-              <SettingRow label="Suspension">
-                A suspended account keeps its data but is refused every guarded route.
-              </SettingRow>
-            </dl>
-          </CardContent>
-        </Card>
-      </div>
+      {dirtyCount > 0 && !save.isPending && (
+        <p className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-xs text-muted-foreground">
+          {dirtyCount === 1 ? "1 setting has unsaved changes." : `${dirtyCount} settings have unsaved changes.`}
+        </p>
+      )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText aria-hidden="true" className="size-4 text-primary-text" />
-            Source documents
-          </CardTitle>
-          <CardDescription>
-            The PDFs the question bank is built from. Uploads are stored privately and queued for
-            text extraction.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          {documentsQuery.isPending ? (
-            <Skeleton className="h-9 w-48" />
-          ) : documentsQuery.isError ? (
-            <span className="text-sm text-muted-foreground">Could not read the library.</span>
-          ) : (
-            <span className="font-heading text-2xl font-semibold tabular-nums">
-              {documentsQuery.data?.meta.total ?? 0}
-              <span className="ml-2 font-sans text-sm font-normal text-muted-foreground">
-                documents in the library
-              </span>
-            </span>
-          )}
-
-          <LinkButton variant="outline" to="/admin/documents">
-            <FileText aria-hidden="true" />
-            Open the document library
-          </LinkButton>
-        </CardContent>
-      </Card>
+      {settingsQuery.isPending ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-56 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[...groups.entries()].map(([group, items]) => (
+            <Card key={group}>
+              <CardHeader>
+                <CardTitle>{group}</CardTitle>
+                {GROUP_DESCRIPTION[group] && (
+                  <CardDescription>{GROUP_DESCRIPTION[group]}</CardDescription>
+                )}
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {items.map((setting) => (
+                  <SettingField
+                    key={setting.key}
+                    setting={setting}
+                    value={controlValue(draft, setting)}
+                    disabled={save.isPending}
+                    onChange={(value) => edit(setting, value)}
+                  />
+                ))}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

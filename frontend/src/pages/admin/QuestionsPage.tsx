@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, ListFilter, Pencil, Plus, RotateCcw, Search, X } from "lucide-react";
+import { Archive, Check, Flag, ListFilter, Pencil, Plus, RotateCcw, Search, X } from "lucide-react";
+import { AiReviewControl } from "@/components/admin/ai-review";
 import { DifficultyBadge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormAlert } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { LinkButton } from "@/components/ui/link-button";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   Select,
@@ -250,10 +252,16 @@ function QuestionsPage() {
         description="Filter, author, verify, reject and archive questions."
         breadcrumbs={[{ label: "Dashboard", to: "/admin" }, { label: "Questions" }]}
         actions={
-          <Button onClick={openCreate}>
-            <Plus aria-hidden="true" />
-            New question
-          </Button>
+          <>
+            <LinkButton variant="outline" to="/admin/question-reports">
+              <Flag aria-hidden="true" />
+              Reported
+            </LinkButton>
+            <Button onClick={openCreate}>
+              <Plus aria-hidden="true" />
+              New question
+            </Button>
+          </>
         }
       />
 
@@ -361,6 +369,7 @@ function QuestionsPage() {
               <TableHead>Difficulty</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Origin</TableHead>
+              <TableHead>AI review</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -368,7 +377,7 @@ function QuestionsPage() {
             {questionsQuery.isPending &&
               Array.from({ length: 5 }, (_, index) => (
                 <TableRow key={index}>
-                  <TableCell colSpan={5}>
+                  <TableCell colSpan={6}>
                     <Skeleton className="h-5 w-full" />
                   </TableCell>
                 </TableRow>
@@ -398,6 +407,15 @@ function QuestionsPage() {
                   <span className="text-xs text-muted-foreground">
                     {ORIGIN_LABEL[row.origin] ?? row.origin}
                   </span>
+                </TableCell>
+
+                <TableCell>
+                  <AiReviewControl
+                    question={row}
+                    onSettled={() => {
+                      void queryClient.invalidateQueries({ queryKey: ["admin", "questions"] });
+                    }}
+                  />
                 </TableCell>
 
                 <TableCell>

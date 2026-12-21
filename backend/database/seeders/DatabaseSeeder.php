@@ -52,11 +52,13 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->call([
+            SettingSeeder::class,
             SubjectSeeder::class,
             TopicSeeder::class,
             DocumentSeeder::class,
             DocumentPageSeeder::class,
             QuestionSeeder::class,
+            QuestionReportSeeder::class,
             ExamSeeder::class,
             StudyGoalSeeder::class,
         ]);

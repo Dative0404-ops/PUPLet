@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom"
-import { ChartLine, ClipboardList, FileText, LayoutDashboard, User } from "lucide-react"
+import { ChartLine, ClipboardList, FileText, LayoutDashboard, MessagesSquare, User } from "lucide-react"
 import { cn } from "cn"
 import { BottomNav } from "@/components/layout/bottom-nav"
 import { Brand } from "@/components/layout/brand"
@@ -10,6 +10,7 @@ import type { SidebarItem } from "@/components/ui/sidebar"
 
 const STUDENT_NAV: SidebarItem[] = [
   { label: "Dashboard", to: "/student", icon: <LayoutDashboard />, end: true },
+  { label: "Assistant", to: "/student/assistant", icon: <MessagesSquare /> },
   { label: "Practice", to: "/student/practice", icon: <ClipboardList /> },
   { label: "Exams", to: "/student/exams", icon: <FileText /> },
   { label: "Progress", to: "/student/progress", icon: <ChartLine /> },
@@ -17,8 +18,8 @@ const STUDENT_NAV: SidebarItem[] = [
 ]
 
 /**
- * Mobile-first: the same five destinations are a bottom tab bar below `md` and
- * an inline top-nav from `md` up, so nothing is ever hidden behind a hamburger.
+ * Mobile-first: the same destinations are a bottom tab bar below `md` and an
+ * inline top-nav from `md` up, so nothing is ever hidden behind a hamburger.
  */
 function StudentLayout() {
   return (
