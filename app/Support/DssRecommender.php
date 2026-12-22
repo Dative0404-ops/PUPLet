@@ -193,7 +193,7 @@ class DssRecommender
             // One count per topic.
             ->groupBy('topic_id')
             // Map each topic_id to its COUNT(*).
-            ->pluck(DB::raw('COUNT(*)'), 'topic_id');
+            ->pluck(DB::raw('COUNT(*) as total'), 'topic_id');
 
         // Merge the extra fields onto each row.
         return $rows->map(fn (array $row) => [

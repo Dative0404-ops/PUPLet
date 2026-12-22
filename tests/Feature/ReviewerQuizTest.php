@@ -420,7 +420,7 @@ class ReviewerQuizTest extends TestCase
         $this->actingAs($student)
             ->get("/review/attempts/{$attempt->id}")
             ->assertOk()
-            ->assertSee('Time remaining')
+            ->assertSee('quiz-countdown')
             // Passing false keeps the assertion from escaping the raw attribute.
             ->assertSee('data-remaining-seconds', false)
             ->assertSee('Submit answers');

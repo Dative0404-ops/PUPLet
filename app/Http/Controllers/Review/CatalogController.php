@@ -213,7 +213,7 @@ class CatalogController extends Controller
             ->join('topics', 'topics.id', '=', 'questions.topic_id')
             ->groupBy('topics.subject_id')
             // Return a map of subject id to count.
-            ->pluck(DB::raw('COUNT(*)'), 'topics.subject_id');
+            ->pluck(DB::raw('COUNT(*) as total'), 'topics.subject_id');
     }
 
     /**
@@ -235,6 +235,6 @@ class CatalogController extends Controller
             ->whereNotNull('lesson_progresses.completed_at')
             ->groupBy('topics.subject_id')
             // Return a map of subject id to completed-lesson count.
-            ->pluck(DB::raw('COUNT(*)'), 'topics.subject_id');
+            ->pluck(DB::raw('COUNT(*) as total'), 'topics.subject_id');
     }
 }
