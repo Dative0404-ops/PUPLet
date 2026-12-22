@@ -233,11 +233,9 @@ class StudentDashboardTest extends TestCase
      * Record a completed attempt for a student.
      */
     // Helper: write a finished attempt row (used for progress calculations).
-    // NOTE: pre-existing flake — completed_at = now()->subHour() uses the app's
-    // UTC timezone while the developer's clock is UTC+8, so between 08:00 and
-    // 09:00 Singapore time this lands on the previous UTC day and the "today's
-    // items" assertion in the daily-target test can fail. Do not change the value.
-    // NOTE: pre-existing flake — see above.
+    // Timestamps are pinned inside today (09:00 and 10:00 app time) so the
+    // "today's items" maths never depends on the wall-clock hour the suite
+    // happens to run at — subHour() used to cross midnight before 08:00 Manila.
     private function attempt(User $student, Quiz $quiz, int $items, int $correct): QuizAttempt
     {
         // Inserts an attempt that counts as complete because completed_at is set.
@@ -247,8 +245,8 @@ class StudentDashboardTest extends TestCase
             'total_items' => $items,
             'answered_items' => $items,
             'score' => $correct,
-            'started_at' => now()->subHours(2),
-            'completed_at' => now()->subHour(),
+            'started_at' => now()->startOfDay()->addHours(9),
+            'completed_at' => now()->startOfDay()->addHours(10),
         ]);
     }
 }

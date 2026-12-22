@@ -8,6 +8,8 @@
 document.addEventListener('DOMContentLoaded', function () {
     // Set up the mobile menu in the site header.
     setupNavToggle();
+    // Set up the off-canvas sidebar in the app layout (logged-in pages).
+    setupSidebarToggle();
     // Keep the specialization dropdown filtered by the selected exam type.
     setupTrackSelects();
     // Start the countdown that times a quiz attempt.
@@ -35,6 +37,41 @@ function setupNavToggle() {
         // Tell screen readers whether the menu is now open.
         toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     });
+}
+
+// Opens and closes the app sidebar on small screens. The hamburger lives in
+// the app header; the dimmed backdrop (a button too) closes the drawer.
+function setupSidebarToggle() {
+    // The hamburger button in the app header.
+    var toggle = document.querySelector('.app-header .nav-toggle');
+    // The off-canvas sidebar element.
+    var sidebar = document.getElementById('app-sidebar');
+    // The full-screen backdrop behind the open drawer.
+    var backdrop = document.querySelector('.sidebar-backdrop');
+
+    // Skip pages without the app layout (public and auth pages).
+    if (!toggle || !sidebar) {
+        return;
+    }
+
+    // One place that applies (or removes) the open state everywhere.
+    var setOpen = function (open) {
+        sidebar.classList.toggle('open', open);
+        document.body.classList.toggle('sidebar-open', open);
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    // The hamburger flips the drawer between open and closed.
+    toggle.addEventListener('click', function () {
+        setOpen(!sidebar.classList.contains('open'));
+    });
+
+    // Tapping the dimmed area closes the drawer.
+    if (backdrop) {
+        backdrop.addEventListener('click', function () {
+            setOpen(false);
+        });
+    }
 }
 
 // Narrows the specialization choices to the selected exam type.

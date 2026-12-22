@@ -10,15 +10,19 @@
         <h1 style="font-size: 1.5rem; margin-top: 8px;">{{ $attempt->quiz->title }}</h1>
     </div>
 
-    {{-- Question progress and countdown timer --}}
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px;">
-        <div class="muted" style="font-size: 0.9rem;">Question 5 of 20</div>
+    {{-- Answered progress and countdown timer --}}
+    @php
+        // Works whether $answers is a collection or a plain array.
+        $answered = collect($answers)->filter(fn ($a) => $a->selected_option !== null)->count();
+        $total = count($answers);
+    @endphp
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 32px;">
+        <div class="muted" style="font-size: 0.9rem;">{{ $answered }} of {{ $total }} answered</div>
         @if ($attempt->hasTimeLimit())
-            <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--maroon);" 
-                 id="quiz-timer" 
-                 data-remaining-seconds="{{ $attempt->remainingSeconds() }}">
-                <span>Time remaining:</span>
-                <span id="timer-display">00:18:32</span>
+            {{-- IDs match app.js, which ticks the clock and auto-submits at zero. --}}
+            <div id="quiz-countdown" data-remaining-seconds="{{ $attempt->remainingSeconds() }}">
+                <span>⏱</span>
+                <span id="countdown-value">--:--</span>
             </div>
         @endif
     </div>
@@ -51,9 +55,9 @@
         @endforeach
 
         {{-- Submit row --}}
-        <div style="display: flex; justify-content: space-between; margin-top: 32px;">
-            <button type="button" class="btn btn-secondary">← Previous</button>
-            <button type="submit" class="btn btn-primary" style="padding-left: 40px; padding-right: 40px;">Submit answers</button>
+        <div class="quiz-actions">
+            <span class="muted small">Your answers are saved when you submit.</span>
+            <button type="submit" class="btn btn-primary">Submit answers</button>
         </div>
     </form>
 @endsection

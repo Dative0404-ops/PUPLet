@@ -47,6 +47,8 @@ class StudentDashboardController extends Controller
             'recommended' => $this->recommendedTopics($user),
             // Today's goal and the upcoming review sessions.
             'goals' => $this->studyGoals($user),
+            // Real subject rows for the quick links at the bottom of the page.
+            'subjects' => $this->dashboardSubjects(),
         ]);
     }
 
@@ -309,6 +311,22 @@ class StudentDashboardController extends Controller
             'weak' => $weakTopics,
             // Not-yet-started topics filling any remaining slots.
             'untouched' => $untouched,
+        ];
+    }
+
+    /**
+     * The subject rows behind the dashboard's quick links.
+     *
+     * @return array<string, Subject|null>
+     */
+    private function dashboardSubjects(): array
+    {
+        // The first subject of each core LET area, in display order. Real
+        // models are passed so the route-model-bound subject links resolve;
+        // a null means no subject exists yet and the view falls back to /review.
+        return [
+            'gen_ed' => Subject::query()->where('area', 'gen_ed')->orderBy('sort_order')->first(),
+            'prof_ed' => Subject::query()->where('area', 'prof_ed')->orderBy('sort_order')->first(),
         ];
     }
 

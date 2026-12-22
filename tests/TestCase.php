@@ -1,4 +1,4 @@
-git <?php
+<?php
 
 // Tests live under the Tests namespace, matching this file's location.
 namespace Tests;

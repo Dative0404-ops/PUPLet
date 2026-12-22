@@ -8,7 +8,8 @@
         <div>
             <h1>Welcome back, {{ $user->name }}!</h1>
             <p class="muted" style="font-size: 1rem; margin-top: 4px;">
-                {{ $user->exam_type === 'beed' ? 'Elementary (BEED)' : 'Secondary (BSED)' }} - {{ $user->specialization }}
+                {{-- trackLabel() reads the real exam_type/specialization pair. --}}
+                {{ $user->trackLabel() }}
             </p>
         </div>
     </div>
@@ -50,7 +51,8 @@
                 <span class="label">Study Streak</span>
             </div>
             <div class="stat-info">
-                <span class="value">2 days</span>
+                {{-- Real streak from the controller's study activity window. --}}
+                <span class="value">{{ $activity['active_days'] }} {{ Str::plural('day', $activity['active_days']) }}</span>
             </div>
         </div>
     </div>
@@ -163,14 +165,15 @@
                     <a href="{{ route('review.index') }}" style="font-weight: 600; font-size: 0.85rem;">View All</a>
                 </div>
                 <div style="display: grid; gap: 16px;">
-                    <a href="{{ route('review.subject', ['subject' => 'prof-ed']) }}" class="subject-card" style="padding: 20px; text-align: left; display: flex; align-items: center; gap: 16px;">
+                    {{-- Real subject models from the controller; the route binds Subject by id, so string slugs used to 404. --}}
+                    <a href="{{ $subjects['prof_ed'] ? route('review.subject', $subjects['prof_ed']) : route('review.index') }}" class="subject-card" style="padding: 20px; text-align: left; display: flex; align-items: center; gap: 16px;">
                         <div class="subject-icon" style="margin: 0; width: 48px; height: 48px; font-size: 24px;">🎓</div>
                         <div>
                             <div style="font-weight: 700;">Prof Ed</div>
                             <small class="muted">Professional Education</small>
                         </div>
                     </a>
-                    <a href="{{ route('review.subject', ['subject' => 'gen-ed']) }}" class="subject-card" style="padding: 20px; text-align: left; display: flex; align-items: center; gap: 16px;">
+                    <a href="{{ $subjects['gen_ed'] ? route('review.subject', $subjects['gen_ed']) : route('review.index') }}" class="subject-card" style="padding: 20px; text-align: left; display: flex; align-items: center; gap: 16px;">
                         <div class="subject-icon" style="margin: 0; width: 48px; height: 48px; font-size: 24px;">📝</div>
                         <div>
                             <div style="font-weight: 700;">Gen Ed</div>
