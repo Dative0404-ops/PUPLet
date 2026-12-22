@@ -97,6 +97,9 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Reuse one database connection across requests so pages do not
+            // pay a fresh TCP + TLS + pooler handshake on every load.
+            'options' => [\PDO::ATTR_PERSISTENT => true],
         ],
 
         /*
@@ -108,16 +111,18 @@ return [
         'supabase' => [
             'driver' => 'pgsql',
             'url' => env('SUPABASE_DB_URL'),
-            'host' => env('SUPABASE_DB_HOST', 'aws-0-ap-south-1.pooler.supabase.com'),
+            'host' => env('SUPABASE_DB_HOST', 'aws-0-ap-southeast-1.pooler.supabase.com'),
             'port' => env('SUPABASE_DB_PORT', '5432'),
             'database' => env('SUPABASE_DB_DATABASE', 'postgres'),
-            'username' => env('SUPABASE_DB_USERNAME', 'postgres.upjzwlhopfdrnqiicuqc'),
+            'username' => env('SUPABASE_DB_USERNAME', 'postgres.sixggyuaawjjjrttcthf'),
             'password' => env('SUPABASE_DB_PASSWORD', ''),
             'charset' => env('SUPABASE_DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('SUPABASE_DB_SSLMODE', 'require'),
+            // Same reuse trick as the pgsql connection above.
+            'options' => [\PDO::ATTR_PERSISTENT => true],
         ],
 
         'sqlsrv' => [

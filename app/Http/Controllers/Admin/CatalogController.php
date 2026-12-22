@@ -4,6 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 // Base class with shared controller helpers.
 use App\Http\Controllers\Controller;
+// Shared validation rules for the subject form.
+use App\Http\Requests\SubjectRequest;
+// Shared validation rules for the topic form.
+use App\Http\Requests\TopicRequest;
 // A LET coverage area such as General Education.
 use App\Models\Subject;
 // A topic inside a subject.
@@ -14,8 +18,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 // Eloquent's array-like result wrapper.
 use Illuminate\Support\Collection;
-// Builds validation rules such as "in" and "unique".
-use Illuminate\Validation\Rule;
 // Returned when an action renders a Blade template.
 use Illuminate\View\View;
 
@@ -65,9 +67,9 @@ class CatalogController extends Controller
     /**
      * Add a subject to one of the LET areas.
      */
-    public function storeSubject(Request $request): RedirectResponse
+    public function storeSubject(SubjectRequest $request): RedirectResponse
     {
-        $data = $this->validateSubject($request);
+        $data = $request->validated();
         // No position given? Put the new subject at the end of its area.
         $data['sort_order'] ??= $this->nextSubjectOrder($data['area']);
 
@@ -79,10 +81,10 @@ class CatalogController extends Controller
     /**
      * Rename a subject, move it to another area, or reorder it.
      */
-    public function updateSubject(Request $request, Subject $subject): RedirectResponse
+    public function updateSubject(SubjectRequest $request, Subject $subject): RedirectResponse
     {
         // Save the changes, but drop a blank order so the position stays the same.
-        $subject->update($this->withoutBlankOrder($this->validateSubject($request, $subject)));
+        $subject->update($this->withoutBlankOrder($request->validated()));
 
         return back()->with('status', 'The subject has been updated.');
     }
@@ -108,9 +110,9 @@ class CatalogController extends Controller
     /**
      * Add a topic under a subject.
      */
-    public function storeTopic(Request $request): RedirectResponse
+    public function storeTopic(TopicRequest $request): RedirectResponse
     {
-        $data = $this->validateTopic($request);
+        $data = $request->validated();
         // No position given? Put the new topic at the end of its subject.
         $data['sort_order'] ??= $this->nextTopicOrder($data['subject_id']);
 
@@ -122,10 +124,10 @@ class CatalogController extends Controller
     /**
      * Rename a topic, move it to another subject, or reorder it.
      */
-    public function updateTopic(Request $request, Topic $topic): RedirectResponse
+    public function updateTopic(TopicRequest $request, Topic $topic): RedirectResponse
     {
         // Save the changes, but drop a blank order so the position stays the same.
-        $topic->update($this->withoutBlankOrder($this->validateTopic($request, $topic)));
+        $topic->update($this->withoutBlankOrder($request->validated()));
 
         return back()->with('status', 'The topic has been updated.');
     }
@@ -148,56 +150,6 @@ class CatalogController extends Controller
         $topic->delete();
 
         return back()->with('status', 'The topic has been deleted.');
-    }
-
-    /**
-     * Validate a subject, keeping names unique inside their area.
-     *
-     * @return array<string, mixed>
-     */
-    private function validateSubject(Request $request, ?Subject $subject = null): array
-    {
-        return $request->validate([
-            // Area must be one of the known LET areas.
-            'area' => ['required', Rule::in(array_keys(Subject::AREA_LABELS))],
-            'name' => [
-                // Required text, up to 120 characters, unique within the area.
-                'required',
-                'string',
-                'max:120',
-                Rule::unique('subjects', 'name')
-                    ->where(fn ($query) => $query->where('area', $request->input('area')))
-                    // Skip this row so the subject can keep its own name when edited.
-                    ->ignore($subject?->id),
-            ],
-            // Optional position within the area.
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
-        ]);
-    }
-
-    /**
-     * Validate a topic, keeping names unique inside their subject.
-     *
-     * @return array<string, mixed>
-     */
-    private function validateTopic(Request $request, ?Topic $topic = null): array
-    {
-        return $request->validate([
-            // The parent subject must exist in the subjects table.
-            'subject_id' => ['required', 'integer', 'exists:subjects,id'],
-            'name' => [
-                // Required text, up to 120 characters, unique within the subject.
-                'required',
-                'string',
-                'max:120',
-                Rule::unique('topics', 'name')
-                    ->where(fn ($query) => $query->where('subject_id', $request->input('subject_id')))
-                    // Skip this row so the topic can keep its own name when edited.
-                    ->ignore($topic?->id),
-            ],
-            // Optional position within the subject.
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
-        ]);
     }
 
     /**

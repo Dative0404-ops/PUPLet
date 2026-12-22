@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 // Base class with shared controller helpers.
 use App\Http\Controllers\Controller;
+// Shared validation rules for the question form.
+use App\Http\Requests\QuestionRequest;
 // The question model this controller manages.
 use App\Models\Question;
 // Used to build the subject dropdowns.
@@ -14,8 +16,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 // Eloquent's array-like result wrapper.
 use Illuminate\Support\Collection;
-// Builds validation rules such as "in".
-use Illuminate\Validation\Rule;
 // Lets the controller raise its own validation errors.
 use Illuminate\Validation\ValidationException;
 // Returned when an action renders a Blade template.
@@ -103,7 +103,7 @@ class QuestionController extends Controller
     /**
      * Add a new question to the bank.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(QuestionRequest $request): RedirectResponse
     {
         // Validate the input and insert the new question.
         Question::create($this->payload($request));
@@ -128,7 +128,7 @@ class QuestionController extends Controller
      * Save changes to a question. Editing the content clears its verification,
      * because the item that was signed off is no longer the item shown.
      */
-    public function update(Request $request, Question $question): RedirectResponse
+    public function update(QuestionRequest $request, Question $question): RedirectResponse
     {
         // Fill the model with the validated input, but do not save yet.
         $question->fill($this->payload($request));
@@ -236,27 +236,10 @@ class QuestionController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function payload(Request $request): array
+    private function payload(QuestionRequest $request): array
     {
-        // Validate the input; only the keys below are returned.
-        $data = $request->validate([
-            // The topic must exist.
-            'topic_id' => ['required', 'integer', 'exists:topics,id'],
-            // Question text, up to 2000 characters.
-            'prompt' => ['required', 'string', 'max:2000'],
-            // Between 2 and 6 answer choices.
-            'options' => ['required', 'array', 'min:2', 'max:6'],
-            // A single choice may be blank; blank rows are dropped further down.
-            'options.*' => ['nullable', 'string', 'max:1000'],
-            // Index of the correct choice.
-            'correct_option' => ['required', 'integer', 'min:0'],
-            'explanation' => ['nullable', 'string', 'max:2000'],
-            'reference' => ['nullable', 'string', 'max:500'],
-            'source' => ['nullable', 'string', 'max:150'],
-            // Must be a known question status.
-            'status' => ['required', Rule::in(array_keys(Question::STATUS_LABELS))],
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
-        ]);
+        // Rules live in QuestionRequest; grab the validated keys only.
+        $data = $request->validated();
 
         // The chosen index, the cleaned choice list, and where the correct choice lands.
         $chosen = (int) $data['correct_option'];

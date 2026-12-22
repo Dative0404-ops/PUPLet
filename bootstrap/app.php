@@ -15,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
         ]);
+
+        // Publishes app.user_id / app.user_role to the PostgreSQL session so
+        // the Row-Level Security policies can use them (see DATABASE_DOCUMENTATION.md).
+        $middleware->web(append: [
+            \App\Http\Middleware\SetDatabaseContext::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

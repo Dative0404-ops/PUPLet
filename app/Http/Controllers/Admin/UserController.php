@@ -135,7 +135,9 @@ class UserController extends Controller
             'role' => ['required', Rule::in(array_keys(User::ROLE_LABELS))],
         ]);
 
-        $user->update(['role' => $data['role']]);
+        // role is deliberately outside $fillable (it is a privilege, not a
+        // form field), so it is set explicitly rather than via mass assignment.
+        $user->forceFill(['role' => $data['role']])->save();
 
         return back()->with('status', $user->name.' is now '.$user->roleLabel().'.');
     }

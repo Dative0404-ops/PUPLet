@@ -51,20 +51,21 @@ class User extends Authenticatable
      *
      * @var list<string>
      */
-    // Columns a form may set (registration and profile edits). password is hashed
-    // by the cast below, and role is one of the ROLE_* constants above. For
-    // practice_time_limit_minutes, null follows the quiz and 0 means untimed.
+    // Columns a form may set (registration and profile edits). password is
+    // hashed by the cast below. Deliberately NOT fillable: role and
+    // suspended_at are privileges, so they are only ever set explicitly with
+    // forceFill() by the admin controllers and the seeders - never through
+    // mass assignment. For practice_time_limit_minutes, null follows the quiz
+    // and 0 means untimed.
     protected $fillable = [
         'name',
         'email',
         'password',
-        'role',
         'exam_type',
         'specialization',
         'daily_target_items',
         'practice_time_limit_minutes',
         'default_landing_page',
-        'suspended_at',
     ];
 
     /**

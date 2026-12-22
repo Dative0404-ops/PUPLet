@@ -1,0 +1,33 @@
+# Optional local PostgreSQL for engine parity with production.
+#
+# Local development defaults to SQLite (fast, zero-setup). If you want the
+# local environment to run the SAME engine as production - PostgreSQL 16 -
+# start this stack and switch the .env database block to it:
+#
+#   docker compose up -d
+#   # in .env:
+#   DB_CONNECTION=pgsql
+#   DB_HOST=127.0.0.1
+#   DB_PORT=5433
+#   DB_DATABASE=postgres
+#   DB_USERNAME=postgres
+#   DB_PASSWORD=postgres
+#
+#   php artisan migrate:fresh --seed
+#
+# Port 5433 is used on the host to avoid clashing with any local PostgreSQL.
+
+services:
+    postgres:
+        image: postgres:16-alpine
+        environment:
+            POSTGRES_DB: postgres
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
+        ports:
+            - "5433:5432"
+        volumes:
+            - pgdata:/var/lib/postgresql/data
+
+volumes:
+    pgdata:

@@ -162,15 +162,17 @@ class DemoAdminSeeder extends Seeder
      */
     public function run(): void
     {
-        // Create the admin account used for the defense demo.
+        // Create the admin account used for the defense demo. role sits
+        // outside $fillable on purpose, so it is set explicitly afterwards.
         $admin = User::updateOrCreate(
             ['email' => 'admin@letreviewer.test'],
             [
                 'name' => 'Reviewer Admin',
                 'password' => 'password123',
-                'role' => User::ROLE_ADMIN,
             ],
         );
+
+        $admin->forceFill(['role' => User::ROLE_ADMIN])->save();
 
         $questions = [];
 

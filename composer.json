@@ -1,9 +1,9 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "pup/let-reviewer",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "description": "PUP LET Reviewer - an adaptive web-based reviewer for the Licensure Examination for Teachers, built for Polytechnic University of the Philippines students.",
+    "keywords": ["laravel", "pup", "let-reviewer", "capstone", "postgresql"],
     "license": "MIT",
     "require": {
         "php": "^8.2",

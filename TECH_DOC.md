@@ -19,6 +19,9 @@ The application follows the standard **Laravel MVC** (Model-View-Controller) arc
 2.  **Middleware**: 
     - `auth`: Restricts access to signed-in users.
     - `admin`: Restricts access to administrators ([EnsureUserIsAdmin.php](file:///c:/Users/Dell/Desktop/Capstone/app/Http/Middleware/EnsureUserIsAdmin.php)).
+    - `SetDatabaseContext`: Publishes the signed-in user's id and role to the
+      PostgreSQL session on every request, so the Row-Level Security policies
+      can reference them ([SetDatabaseContext.php](file:///c:/Users/Dell/Desktop/Capstone/app/Http/Middleware/SetDatabaseContext.php)).
 3.  **Controllers**: Bridge logic between models and views. Invokable controllers are used for single-action pages like recommendations.
 4.  **Models**: Eloquent models in `app/Models` represent the database structure and handle relationships.
 5.  **Support Layer**: Complex business logic is abstracted into `app/Support` classes:
@@ -47,9 +50,12 @@ The DSS identifies study gaps by analyzing:
 - **Audit Logs**: A PostgreSQL trigger logs every time a question is verified for security and accountability.
 
 ## 5. Security & Access Control
-- **Role-Based Access (RBAC)**: Distinct roles for `student` and `admin`.
+- **Role-Based Access (RBAC)**: Distinct roles for `student` and `admin`, enforced by the `admin` middleware and inline ownership guards. `role` and `suspended_at` are excluded from mass assignment and only set via explicit `forceFill()`.
+- **Database hardening**: least-privilege group roles (`app_readonly` / `app_readwrite`) and Row-Level Security policies on `audit_logs`, `quiz_attempts`, and `feedbacks` (see DATABASE_DOCUMENTATION.md §6–7).
 - **Encryption**: Passwords are hashed using Bcrypt.
 - **CSRF Protection**: All form submissions are protected by Laravel's built-in CSRF middleware.
+- **XSS Protection**: All output is escaped by Blade; no raw `{!! !!}` output exists anywhere.
+- **Error pages**: Branded 403 / 404 / 419 / 500 pages in `resources/views/errors`.
 - **Data Isolation**: Students can only view their own attempts, bookmarks, and analytics.
 
 ## 6. Database Features
@@ -60,4 +66,4 @@ The DSS identifies study gaps by analyzing:
 ## 7. Developer Workflow
 - **Environment**: Managed via `.env` file (supports both SQLite and Supabase).
 - **Seeding**: Comprehensive seeders in `database/seeders` for setting up a full review catalog and demo data.
-- **Testing**: Run `php artisan test` to verify the entire system (108+ tests).
+- **Testing**: Run `php artisan test` to verify the entire system (109 tests).
